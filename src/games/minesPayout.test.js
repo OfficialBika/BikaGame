@@ -14,8 +14,9 @@ test('Mines payout cap never exceeds available treasury balance', () => {
   assert.equal(capMinePayout({ ownerBalance: 100, rawPayout: 1500, capPercent: 0.90 }), 90);
 });
 
-test('missing treasury balance safely produces no payable amount', () => {
-  assert.equal(capMinePayout({ ownerBalance: undefined, rawPayout: 1500, capPercent: 0.10 }), 0);
+test('missing or unusable treasury balance cannot create a false cashout success', () => {
+  assert.throws(() => capMinePayout({ ownerBalance: undefined, rawPayout: 1500, capPercent: 0.10 }), /MINES_TREASURY_PAYOUT_UNAVAILABLE/);
+  assert.throws(() => capMinePayout({ ownerBalance: 5, rawPayout: 1500, capPercent: 0.10 }), /MINES_TREASURY_PAYOUT_UNAVAILABLE/);
 });
 
 test('invalid treasury and cap inputs are rejected', () => {
