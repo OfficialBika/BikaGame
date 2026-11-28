@@ -2,7 +2,7 @@ name: ci
 
 on:
   pull_request:
-    branches: [main, feat/db-two-bot]
+    branches: [main, feat/db-two-bot, feat/rps-reply-duel]
   push:
     branches: [main, feat/db-two-bot, feat/rps-reply-duel]
 
@@ -33,6 +33,9 @@ jobs:
 
       - name: Run Mines RTP control tests
         run: node --test src/games/minesRtp.test.js
+
+      - name: Run Mines payout cap tests
+        run: node --test src/games/minesPayout.test.js
 
       - name: Run sports auto-stop scheduler tests
         run: node --test src/services/sportsEventAutoStopService.test.js

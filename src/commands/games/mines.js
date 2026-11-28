@@ -11,6 +11,8 @@ const {
   treasuryPayToUser,
 } = require('../../services/economyService');
 const { getMinesRtp } = require('../../services/minesRtpService');
+const { getTreasury } = require('../../services/treasuryService');
+const { capMinePayout } = require('../../games/minesPayout');
 const { checkCooldown } = require('../../services/cooldownService');
 const { recordDailyTournament } = require('../../services/tournamentService');
 const { replyHTML, editByIds } = require('../../utils/telegram');
@@ -147,15 +149,12 @@ function cashoutAmount(game) {
 
 async function capPayout(game, payout) {
   const treasury = await getTreasury();
-  const ownerBalance = Math.max(0, Math.floor(Number(treasury?.ownerBalance || 0)));
-  if (!Number.isSafeInteger(ownerBalance)) throw new Error('MINES_TREASURY_BALANCE_INVALID');
-
-  // Treasury exposure cap is independent of the multiplier.
-  // Never raise the cap to the bet amount: if the cap is smaller, honor the cap.
-  const maxByCap = Math.floor(ownerBalance * CAP_PERCENT);
-  const maxAllowed = Math.max(0, Math.min(ownerBalance, maxByCap, MAX_SAFE_PAYOUT));
-  const normalizedPayout = Math.max(0, Math.floor(Number(payout) || 0));
-  return Math.min(normalizedPayout, maxAllowed);
+  return capMinePayout({
+    ownerBalance: treasury?.ownerBalance,
+    rawPayout: payout,
+    bet: game.bet,
+    capPercent: CAP_PERCENT,
+  });
 }
 
 function button(text, callbackData, style = 'primary', userId = null) {
@@ -618,12 +617,19 @@ module.exports = (bot) => {
       console.error('MINES_ACTION_ERROR:', err?.stack || err?.message || err);
 
       try {
-        await answerOnce('⚠️ Telegram rate limit ဖြစ်နိုင်ပါတယ်။ ခဏစောင့်ပြီး ထပ်နှိပ်ပါ။');
+        const isCashout = action === 'CASH';
+        const notice = isCashout
+          ? '⚠️ Cash Out မအောင်မြင်သေးပါ။ Treasury balance ကိုစစ်ဆေးပြီး ထပ်ကြိုးစားပါ။'
+          : '⚠️ Telegram rate limit ဖြစ်နိုင်ပါတယ်။ ခဏစောင့်ပြီး ထပ်နှိပ်ပါ။';
+        const boardNote = isCashout
+          ? '⚠️ <b>Cash Out မအောင်မြင်ပါ။</b> Bet နဲ့ round ကို မပိတ်သေးပါ။ Treasury balance ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။'
+          : '⚠️ Telegram rate limit is active. Wait briefly and try again.';
+        await answerOnce(notice, { show_alert: isCashout });
         await editByIds(
           bot,
           game.chatId,
           game.messageId,
-          minesText(game, '⚠️ Telegram rate limit is active. Wait briefly and try again.'),
+          minesText(game, boardNote),
           { reply_markup: minesKeyboard(game) },
           game.userId
         );
