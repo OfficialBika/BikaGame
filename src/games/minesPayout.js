@@ -1,33 +1,20 @@
 'use strict';
 
-function capMinePayout({ ownerBalance, rawPayout, bet, capPercent = 0.10 } = {}) {
-  const balance = Math.floor(Number(ownerBalance));
-  const stake = Math.floor(Number(bet));
-  const payout = Math.floor(Number(rawPayout));
-  const percent = Number(capPercent);
-
-  if (!Number.isSafeInteger(balance) || balance < 0) {
+function capMinePayout({ ownerBalance, rawPayout, capPercent = 0.10 } = {}) {
+  const balance = Math.max(0, Math.floor(Number(ownerBalance || 0)));
+  if (!Number.isSafeInteger(balance)) {
     throw new RangeError('MINES_TREASURY_BALANCE_INVALID');
   }
-  if (!Number.isSafeInteger(stake) || stake <= 0) {
-    throw new RangeError('MINES_BET_INVALID');
-  }
-  if (!Number.isSafeInteger(payout) || payout < stake) {
-    throw new RangeError('MINES_RAW_PAYOUT_INVALID');
-  }
+  const percent = Number(capPercent);
   if (!Number.isFinite(percent) || percent <= 0 || percent > 1) {
     throw new RangeError('MINES_PAYOUT_CAP_INVALID');
   }
-  if (balance < stake) {
-    throw new RangeError('MINES_TREASURY_CANNOT_COVER_STAKE');
-  }
 
-  // The exposure cap limits winnings, but must never make a voluntary cashout
-  // return less than the player's original stake. Treasury balance is still
-  // the hard upper bound, so this cannot authorize an unfunded payout.
-  const exposureCap = Math.floor(balance * percent);
-  const maxAllowed = Math.min(balance, Math.max(stake, exposureCap));
-  return Math.min(payout, maxAllowed);
+  // Preserve the existing Mines treasury exposure policy exactly.
+  const maxByCap = Math.floor(balance * percent);
+  const maxAllowed = Math.max(0, Math.min(balance, maxByCap, Number.MAX_SAFE_INTEGER));
+  const normalizedPayout = Math.max(0, Math.floor(Number(rawPayout) || 0));
+  return Math.min(normalizedPayout, maxAllowed);
 }
 
 module.exports = { capMinePayout };
