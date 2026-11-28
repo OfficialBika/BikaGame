@@ -28,7 +28,8 @@ const HOUSE_EDGE = Math.max(0, Math.min(0.60, Number(MINES?.houseEdge ?? 0.35)))
 const CAP_PERCENT = Math.max(0.01, Math.min(1, Number(MINES?.capPercent || 0.10)));
 const MIN_CASHOUT_SAFE_PICKS = Math.max(1, Math.min(TOTAL_CELLS - 1, Number(MINES?.minCashoutSafePicks || process.env.MINES_MIN_CASHOUT_SAFE_PICKS || 4)));
 const FIRST_SAFE_FREE_PICKS = Math.max(0, Math.min(1, Number(MINES?.firstSafeFreePicks ?? process.env.MINES_FIRST_SAFE_FREE_PICKS ?? 1)));
-const MAX_PAYOUT_MULTIPLIER = Math.max(1.05, Math.min(50, Number(MINES?.maxPayoutMultiplier || process.env.MINES_MAX_PAYOUT_MULTIPLIER || 5)));
+// No configured multiplier ceiling: the odds-based multiplier grows with every safe pick.
+const MAX_SAFE_PAYOUT = Number.MAX_SAFE_INTEGER;
 const PAYOUT_DAMPING = Math.max(0.10, Math.min(1, Number(MINES?.payoutDamping ?? process.env.MINES_PAYOUT_DAMPING ?? 0.85)));
 
 function sleep(ms) {
@@ -122,8 +123,9 @@ function calculateMultiplier(safeOpened, mineCount) {
   }
 
   const adjusted = multiplier * (1 - HOUSE_EDGE) * PAYOUT_DAMPING;
-  const capped = Math.min(adjusted, MAX_PAYOUT_MULTIPLIER);
-  return Math.max(1.01, Math.floor(capped * 100) / 100);
+  if (!Number.isFinite(adjusted) || adjusted <= 0) return Number.MAX_VALUE;
+  // Do not cap at x5; retain two decimal places for Telegram display and payout.
+  return Math.max(1.01, Math.floor(adjusted * 100) / 100);
 }
 
 function currentMultiplier(game) {
@@ -136,19 +138,24 @@ function canCashOut(game) {
 
 function cashoutAmount(game) {
   if (!canCashOut(game)) return 0;
-  return Math.floor(game.bet * currentMultiplier(game));
+  const payout = Math.floor(game.bet * currentMultiplier(game));
+  if (!Number.isSafeInteger(payout) || payout < 0 || payout > MAX_SAFE_PAYOUT) {
+    throw new Error('MINES_PAYOUT_OUT_OF_SAFE_INTEGER_RANGE');
+  }
+  return payout;
 }
 
 async function capPayout(game, payout) {
   const treasury = await getTreasury();
-  const ownerBalance = Math.max(0, Number(treasury?.ownerBalance || 0));
+  const ownerBalance = Math.max(0, Math.floor(Number(treasury?.ownerBalance || 0)));
+  if (!Number.isSafeInteger(ownerBalance)) throw new Error('MINES_TREASURY_BALANCE_INVALID');
+
+  // Treasury exposure cap is independent of the multiplier.
+  // Never raise the cap to the bet amount: if the cap is smaller, honor the cap.
   const maxByCap = Math.floor(ownerBalance * CAP_PERCENT);
-  const maxByMultiplier = Math.floor(game.bet * MAX_PAYOUT_MULTIPLIER);
-  const maxAllowed = Math.max(
-    game.bet,
-    Math.min(ownerBalance, maxByMultiplier, maxByCap > 0 ? maxByCap : ownerBalance)
-  );
-  return Math.max(0, Math.min(Number(payout) || 0, maxAllowed));
+  const maxAllowed = Math.max(0, Math.min(ownerBalance, maxByCap, MAX_SAFE_PAYOUT));
+  const normalizedPayout = Math.max(0, Math.floor(Number(payout) || 0));
+  return Math.min(normalizedPayout, maxAllowed);
 }
 
 function button(text, callbackData, style = 'primary', userId = null) {
@@ -252,7 +259,7 @@ async function recordMinesTournament(game, payout, result) {
         paidSafeOpened: paidSafeOpened(game),
         houseEdge: HOUSE_EDGE,
         payoutDamping: PAYOUT_DAMPING,
-        maxPayoutMultiplier: MAX_PAYOUT_MULTIPLIER,
+        multiplierCap: null,
       },
     });
   } catch (err) {
@@ -261,12 +268,20 @@ async function recordMinesTournament(game, payout, result) {
 }
 
 async function payoutAndSettle(bot, game, reason) {
-  const rawPayout=cashoutAmount(game);
-  const payout=await capPayout(game,rawPayout);
-  if(game.processing) return;
-  game.processing=true;
+  if (game.settled) return;
+  const ownsProcessingLock = !game.processing;
+  if (ownsProcessingLock) game.processing = true;
+  let rawPayout;
+  let payout;
   try {
-    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:HOUSE_EDGE,payoutDamping:PAYOUT_DAMPING,maxPayoutMultiplier:MAX_PAYOUT_MULTIPLIER,reason});
+    rawPayout = cashoutAmount(game);
+    payout = await capPayout(game, rawPayout);
+  } catch (err) {
+    if (ownsProcessingLock && activeGames.has(game.id)) game.processing = false;
+    throw err;
+  }
+  try {
+    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:HOUSE_EDGE,payoutDamping:PAYOUT_DAMPING,multiplierCap:null,reason});
     game.settled=true;
     if(game.timeoutHandle) clearTimeout(game.timeoutHandle);
     clearGame(game.id);
@@ -385,6 +400,7 @@ async function startMines(ctx, bot, parsed) {
       bet,
       mineCount,
       minePositions: null,
+      firstSafeIndex: null,
       openedSafe: new Set(),
       explodedIndex: null,
       settled: false,
@@ -408,6 +424,9 @@ async function startMines(ctx, bot, parsed) {
     if (!sent?.message_id) throw new Error('MINES_MESSAGE_FAILED');
 
     game.messageId = sent.message_id;
+    // The mine layout is fixed for the whole round at game creation.
+    // The first clicked cell is no longer guaranteed safe.
+    game.minePositions = createMinePositions(game.mineCount, -1);
     game.timeoutHandle = setTimeout(() => expireGame(bot, game.id).catch(() => {}), ACTION_TIMEOUT_MS);
     activeGames.set(game.id, game);
     activeUsers.set(activeUserKey(chatId, userId), game.id);
@@ -499,9 +518,6 @@ module.exports = (bot) => {
           return;
         }
 
-        clearGame(game.id);
-        game.settled = true;
-
         try {
           await treasuryPayToUser(game.userId, game.bet, {
             type: 'mines_refund',
@@ -509,7 +525,14 @@ module.exports = (bot) => {
             bet: game.bet,
             reason: game.openedSafe.size > 0 ? 'mines_cancel_before_cashout_unlock' : 'mines_cancel_before_pick',
           });
-        } catch (_) {}
+          game.settled = true;
+          clearGame(game.id);
+        } catch (refundErr) {
+          game.processing = false;
+          game.timeoutHandle = setTimeout(() => expireGame(bot, game.id).catch(() => {}), 5000);
+          await answerOnce('Refund မအောင်မြင်သေးပါ။ Retry လုပ်နေပါတယ်။', { show_alert: true });
+          return;
+        }
 
         await answerOnce('Cancelled & refunded.');
         return editByIds(
@@ -542,11 +565,7 @@ module.exports = (bot) => {
         return;
       }
 
-      if (!game.minePositions) {
-        game.minePositions = createMinePositions(game.mineCount, cellIndex);
-      }
-
-      if (game.minePositions.has(cellIndex)) {
+      if (game.minePositions?.has(cellIndex)) {
         game.explodedIndex = cellIndex;
         clearGame(game.id);
         game.settled = true;
