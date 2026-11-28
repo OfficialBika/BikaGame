@@ -60,4 +60,5 @@ module.exports=(bot)=>{
   bot.command('rtp',async(ctx)=>{const parts=String(ctx.message?.text||'').trim().split(/\s+/).filter(Boolean);if(parts[1])return showWebRtp(ctx);const t=await requireOwner(ctx);if(!t)return;return replyHTML(ctx,`🎰 <b>Legacy Slot RTP WinRate</b>\n━━━━━━━━━━━━━━\nCurrent: <b>${t.rtpWinRate??35}%</b>\nChange: <code>/setrtp 35</code>\nWeb games: <code>/webrtp</code>`,replyOptions(ctx));});
   bot.command('setwebrtp',setWebRtpCommand);
   bot.command('webrtp',showWebRtp);
+  require('./minesRtp')(bot);
 };
