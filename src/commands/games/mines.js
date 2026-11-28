@@ -558,7 +558,7 @@ module.exports = (bot) => {
 
       if (game.openedSafe.size >= safeTotal) {
         await answerOnce('Perfect clear!');
-        return payoutAndSettle(bot, game, 'perfect_clear');
+        return payoutAndSettle(bot, game, 'perfect_clear', true);
       }
 
       await answerOnce(`Safe! x${currentMultiplier(game).toFixed(2)}`);
