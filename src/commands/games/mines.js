@@ -2,6 +2,10 @@
 
 const { COIN, MINES } = require('../../config/constants');
 const {
+  buildMineMultiplierTables,
+  getMineMultiplier,
+} = require('../../games/minesMultiplier');
+const {
   getUser,
   userPayToTreasury,
   treasuryPayToUser,
@@ -24,13 +28,19 @@ const ALLOWED_MINES = Array.isArray(MINES?.allowedMines) && MINES.allowedMines.l
   : [3, 5, 7, 10];
 const ACTION_TIMEOUT_MS = Number(MINES?.actionTimeoutMs || process.env.MINES_ACTION_TIMEOUT_MS || 120_000);
 const MAX_ACTIVE = Number(MINES?.maxActive || process.env.MINES_MAX_ACTIVE || 30);
-const HOUSE_EDGE = Math.max(0, Math.min(0.60, Number(MINES?.houseEdge ?? 0.35)));
+const MULTIPLIER_RTP = Math.max(0.90, Math.min(0.99, Number(MINES?.multiplierRtp ?? 0.95)));
+const HOUSE_EDGE = 1 - MULTIPLIER_RTP;
 const CAP_PERCENT = Math.max(0.01, Math.min(1, Number(MINES?.capPercent || 0.10)));
 const MIN_CASHOUT_SAFE_PICKS = Math.max(1, Math.min(TOTAL_CELLS - 1, Number(MINES?.minCashoutSafePicks || process.env.MINES_MIN_CASHOUT_SAFE_PICKS || 4)));
 const FIRST_SAFE_FREE_PICKS = Math.max(0, Math.min(1, Number(MINES?.firstSafeFreePicks ?? process.env.MINES_FIRST_SAFE_FREE_PICKS ?? 1)));
-// No configured multiplier ceiling: the odds-based multiplier grows with every safe pick.
+// Each allowed mine count gets a separate precomputed multiplier table.
 const MAX_SAFE_PAYOUT = Number.MAX_SAFE_INTEGER;
-const PAYOUT_DAMPING = Math.max(0.10, Math.min(1, Number(MINES?.payoutDamping ?? process.env.MINES_PAYOUT_DAMPING ?? 0.85)));
+const MULTIPLIER_TABLES = buildMineMultiplierTables({
+  boardSize: BOARD_SIZE,
+  mineCounts: ALLOWED_MINES,
+  firstSafeFreePicks: FIRST_SAFE_FREE_PICKS,
+  multiplierRtp: MULTIPLIER_RTP,
+});
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -106,26 +116,7 @@ function paidSafeOpened(game) {
 }
 
 function calculateMultiplier(safeOpened, mineCount) {
-  const safeCells = TOTAL_CELLS - mineCount;
-  const opened = Math.max(0, Math.min(safeCells, Number(safeOpened) || 0));
-  const paidOpened = paidSafeOpenedFromCount(opened);
-
-  // First safe tile is a user-friendly protection only.
-  // It must NOT increase payout, otherwise Mines becomes too easy.
-  if (paidOpened <= 0) return 1;
-
-  let multiplier = 1;
-  const remainingCellsAfterFree = Math.max(1, TOTAL_CELLS - FIRST_SAFE_FREE_PICKS);
-  const remainingSafeAfterFree = Math.max(1, safeCells - FIRST_SAFE_FREE_PICKS);
-
-  for (let i = 0; i < paidOpened; i += 1) {
-    multiplier *= (remainingCellsAfterFree - i) / Math.max(1, remainingSafeAfterFree - i);
-  }
-
-  const adjusted = multiplier * (1 - HOUSE_EDGE) * PAYOUT_DAMPING;
-  if (!Number.isFinite(adjusted) || adjusted <= 0) return Number.MAX_VALUE;
-  // Do not cap at x5; retain two decimal places for Telegram display and payout.
-  return Math.max(1.01, Math.floor(adjusted * 100) / 100);
+  return getMineMultiplier(MULTIPLIER_TABLES, safeOpened, mineCount);
 }
 
 function currentMultiplier(game) {
@@ -258,7 +249,7 @@ async function recordMinesTournament(game, payout, result) {
         safeOpened: game.openedSafe.size,
         paidSafeOpened: paidSafeOpened(game),
         houseEdge: HOUSE_EDGE,
-        payoutDamping: PAYOUT_DAMPING,
+        multiplierRtp: MULTIPLIER_RTP,
         multiplierCap: null,
       },
     });
@@ -281,7 +272,7 @@ async function payoutAndSettle(bot, game, reason) {
     throw err;
   }
   try {
-    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:HOUSE_EDGE,payoutDamping:PAYOUT_DAMPING,multiplierCap:null,reason});
+    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:HOUSE_EDGE,multiplierRtp:MULTIPLIER_RTP,multiplierCap:null,reason});
     game.settled=true;
     if(game.timeoutHandle) clearTimeout(game.timeoutHandle);
     clearGame(game.id);
@@ -413,7 +404,7 @@ async function startMines(ctx, bot, parsed) {
       ctx,
       minesText(
         game,
-        `❔ Choose a safe tile. The first safe tile is free and does not increase the multiplier. At least ${MIN_CASHOUT_SAFE_PICKS} safe tiles must be opened before Cash Out.`
+        `❔ Choose a safe tile. The first tile is guaranteed safe. Multiplier increases with every safe tile. Cash Out unlocks after ${MIN_CASHOUT_SAFE_PICKS} safe tiles.`
       ),
       {
         ...options,
@@ -599,7 +590,7 @@ module.exports = (bot) => {
       const note = canCashOut(game)
         ? '✅ Safe tile opened. Choose whether to continue or Cash Out.'
         : game.openedSafe.size <= FIRST_SAFE_FREE_PICKS
-          ? `✅ Safe tile opened. The first safe tile is free and does not increase the multiplier. At least ${MIN_CASHOUT_SAFE_PICKS} safe tiles must be opened before Cash Out.`
+          ? `✅ Safe tile opened. Multiplier increases with every safe tile. Cash Out unlocks after ${MIN_CASHOUT_SAFE_PICKS} safe tiles.`
           : `✅ Safe tile opened. At least ${MIN_CASHOUT_SAFE_PICKS} safe tiles must be opened before Cash Out. Continue, or choose Cancel / Refund.`;
 
       return editByIds(
