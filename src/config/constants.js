@@ -22,7 +22,7 @@ module.exports = {
     capPercent: Number(process.env.MINES_CAP_PERCENT || 0.10),
     houseEdge: Number(process.env.MINES_HOUSE_EDGE || 0.35),
     firstSafeFreePicks: Number(process.env.MINES_FIRST_SAFE_FREE_PICKS || 1),
-    maxPayoutMultiplier: Number(process.env.MINES_MAX_PAYOUT_MULTIPLIER || 5),
+    // No multiplier ceiling. Treasury exposure is controlled by capPercent.
     payoutDamping: Number(process.env.MINES_PAYOUT_DAMPING || 0.85),
   },
   CRASH: {
