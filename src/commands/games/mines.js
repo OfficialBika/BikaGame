@@ -11,6 +11,7 @@ const {
   treasuryPayToUser,
 } = require('../../services/economyService');
 const { getMinesRtp } = require('../../services/minesRtpService');
+const { getTreasury } = require('../../services/treasuryService');
 const { capMinePayout } = require('../../games/minesPayout');
 const { checkCooldown } = require('../../services/cooldownService');
 const { recordDailyTournament } = require('../../services/tournamentService');
