@@ -3,7 +3,6 @@
 const { COIN, MINES } = require('../../config/constants');
 const {
   buildMineMultiplierTables,
-  buildMineMultiplierTable,
   getMineMultiplier,
 } = require('../../games/minesMultiplier');
 const {
@@ -11,7 +10,6 @@ const {
   userPayToTreasury,
   treasuryPayToUser,
 } = require('../../services/economyService');
-const { getTreasury } = require('../../services/treasuryService');
 const { getMinesRtp } = require('../../services/minesRtpService');
 const { checkCooldown } = require('../../services/cooldownService');
 const { recordDailyTournament } = require('../../services/tournamentService');
