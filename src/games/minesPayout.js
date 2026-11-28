@@ -13,6 +13,9 @@ function capMinePayout({ ownerBalance, rawPayout, capPercent = 0.10 } = {}) {
   // Preserve the existing Mines treasury exposure policy exactly.
   const maxByCap = Math.floor(balance * percent);
   const maxAllowed = Math.max(0, Math.min(balance, maxByCap, Number.MAX_SAFE_INTEGER));
+  if (maxAllowed <= 0) {
+    throw new RangeError('MINES_TREASURY_PAYOUT_UNAVAILABLE');
+  }
   const normalizedPayout = Math.max(0, Math.floor(Number(rawPayout) || 0));
   return Math.min(normalizedPayout, maxAllowed);
 }
