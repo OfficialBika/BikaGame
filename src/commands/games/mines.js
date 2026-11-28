@@ -252,8 +252,9 @@ async function recordMinesTournament(game, payout, result) {
 async function payoutAndSettle(bot, game, reason, processingClaimed = false) {
   if (!claimMinesSettlement(game, processingClaimed)) return;
   const rawPayout = cashoutAmount(game);
-  const payout = await capPayout(game, rawPayout);
+  let payout;
   try {
+    payout = await capPayout(game, rawPayout);
     await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:game.houseEdge,multiplierRtp:game.multiplierRtp,reason});
     game.settled=true;
     if(game.timeoutHandle) clearTimeout(game.timeoutHandle);
