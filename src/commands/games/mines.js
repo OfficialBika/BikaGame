@@ -424,9 +424,8 @@ async function startMines(ctx, bot, parsed) {
     if (!sent?.message_id) throw new Error('MINES_MESSAGE_FAILED');
 
     game.messageId = sent.message_id;
-    // The mine layout is fixed for the whole round at game creation.
-    // The first clicked cell is no longer guaranteed safe.
-    game.minePositions = createMinePositions(game.mineCount, -1);
+    // Mine positions are generated on the first pick, excluding that pick,
+    // then remain fixed for the rest of the round.
     game.timeoutHandle = setTimeout(() => expireGame(bot, game.id).catch(() => {}), ACTION_TIMEOUT_MS);
     activeGames.set(game.id, game);
     activeUsers.set(activeUserKey(chatId, userId), game.id);
@@ -565,7 +564,11 @@ module.exports = (bot) => {
         return;
       }
 
-      if (game.minePositions?.has(cellIndex)) {
+      if (!game.minePositions) {
+        game.minePositions = createMinePositions(game.mineCount, cellIndex);
+      }
+
+      if (game.minePositions.has(cellIndex)) {
         game.explodedIndex = cellIndex;
         clearGame(game.id);
         game.settled = true;
