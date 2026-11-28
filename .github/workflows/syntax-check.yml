@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/mines-owner-rtp-control]
   push:
-    branches: [main]
+    branches: [main, feat/mines-owner-rtp-control]
 
 jobs:
   javascript:
