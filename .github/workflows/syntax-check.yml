@@ -31,6 +31,9 @@ jobs:
       - name: Run Mines RTP control tests
         run: node --test src/games/minesRtp.test.js
 
+      - name: Run Mines settlement lock tests
+        run: node --test src/games/minesSettlement.test.js
+
       - name: Check public JavaScript syntax
         shell: bash
         run: |
