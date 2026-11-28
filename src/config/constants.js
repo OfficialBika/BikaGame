@@ -19,10 +19,9 @@ module.exports = {
     allowedMines: [5, 7, 9, 10],
     maxActive: Number(process.env.MINES_MAX_ACTIVE || 30),
     capPercent: Number(process.env.MINES_CAP_PERCENT || 0.10),
-    houseEdge: Number(process.env.MINES_HOUSE_EDGE || 0.35),
+    // Mines multiplier tables default to 95% RTP; owner can change it via DM commands.
+    multiplierRtp: Number(process.env.MINES_MULTIPLIER_RTP || 0.95),
     firstSafeFreePicks: Number(process.env.MINES_FIRST_SAFE_FREE_PICKS || 1),
-    maxPayoutMultiplier: Number(process.env.MINES_MAX_PAYOUT_MULTIPLIER || 5),
-    payoutDamping: Number(process.env.MINES_PAYOUT_DAMPING || 0.85),
   },
   CRASH: {
     betSeconds: Number(process.env.CRASH_BET_TIME_SECONDS || 8),
