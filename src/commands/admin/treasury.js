@@ -7,6 +7,7 @@ const { parseAmount, mentionHtml, userDocLabelHtml } = require('../../utils/help
 const { replyHTML } = require('../../utils/telegram');
 const { fmt, escHtml } = require('../../utils/format');
 const { cleanGameKey, gameLabel, getWebGameRtp, getAllWebGameRtps, setWebGameRtp, GAME_LABELS } = require('../../services/webGameRtpService');
+const registerMinesRtpCommands = require('./minesRtp');
 
 function replyOptions(ctx) { const messageId = ctx.message?.message_id; return messageId ? { reply_to_message_id: messageId } : {}; }
 function parsePercent(text) { const raw = String(text || '').trim().split(/\s+/)[1]; const n = Number(raw); return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.floor(n))) : null; }
@@ -58,4 +59,5 @@ module.exports=(bot)=>{
   bot.command('rtp',async(ctx)=>{const parts=String(ctx.message?.text||'').trim().split(/\s+/).filter(Boolean);if(parts[1])return showWebRtp(ctx);const t=await requireOwner(ctx);if(!t)return;return replyHTML(ctx,`🎰 <b>Legacy Slot RTP WinRate</b>\n━━━━━━━━━━━━━━\nCurrent: <b>${t.rtpWinRate??35}%</b>\nChange: <code>/setrtp 35</code>\nWeb games: <code>/webrtp</code>`,replyOptions(ctx));});
   bot.command('setwebrtp',setWebRtpCommand);
   bot.command('webrtp',showWebRtp);
+  registerMinesRtpCommands(bot);
 };
