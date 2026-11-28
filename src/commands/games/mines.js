@@ -1,6 +1,8 @@
 'use strict';
 
 const { COIN, MINES } = require('../../config/constants');
+const { buildMineMultiplierTables, getMineMultiplier } = require('../../games/minesMultiplier');
+const { getMinesRtp } = require('../../services/minesRtpService');
 const {
   getUser,
   userPayToTreasury,
@@ -24,12 +26,21 @@ const ALLOWED_MINES = Array.isArray(MINES?.allowedMines) && MINES.allowedMines.l
   : [3, 5, 7, 10];
 const ACTION_TIMEOUT_MS = Number(MINES?.actionTimeoutMs || process.env.MINES_ACTION_TIMEOUT_MS || 120_000);
 const MAX_ACTIVE = Number(MINES?.maxActive || process.env.MINES_MAX_ACTIVE || 30);
-const HOUSE_EDGE = Math.max(0, Math.min(0.60, Number(MINES?.houseEdge ?? 0.35)));
+const DEFAULT_MULTIPLIER_RTP = Math.max(0.90, Math.min(0.99, Number(MINES?.multiplierRtp ?? 0.95)));
 const CAP_PERCENT = Math.max(0.01, Math.min(1, Number(MINES?.capPercent || 0.10)));
 const MIN_CASHOUT_SAFE_PICKS = Math.max(1, Math.min(TOTAL_CELLS - 1, Number(MINES?.minCashoutSafePicks || process.env.MINES_MIN_CASHOUT_SAFE_PICKS || 4)));
 const FIRST_SAFE_FREE_PICKS = Math.max(0, Math.min(1, Number(MINES?.firstSafeFreePicks ?? process.env.MINES_FIRST_SAFE_FREE_PICKS ?? 1)));
-const MAX_PAYOUT_MULTIPLIER = Math.max(1.05, Math.min(50, Number(MINES?.maxPayoutMultiplier || process.env.MINES_MAX_PAYOUT_MULTIPLIER || 5)));
-const PAYOUT_DAMPING = Math.max(0.10, Math.min(1, Number(MINES?.payoutDamping ?? process.env.MINES_PAYOUT_DAMPING ?? 0.85)));
+const multiplierTableCache = new Map();
+
+function multiplierConfig(rtp) {
+  const normalized = Math.max(0.90, Math.min(0.99, Number(rtp) || DEFAULT_MULTIPLIER_RTP));
+  let tables = multiplierTableCache.get(normalized);
+  if (!tables) {
+    tables = buildMineMultiplierTables({ boardSize: BOARD_SIZE, mineCounts: ALLOWED_MINES, firstSafeFreePicks: FIRST_SAFE_FREE_PICKS, multiplierRtp: normalized });
+    multiplierTableCache.set(normalized, tables);
+  }
+  return { rtp: normalized, tables };
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -103,30 +114,12 @@ function paidSafeOpened(game) {
   return paidSafeOpenedFromCount(game?.openedSafe?.size || 0);
 }
 
-function calculateMultiplier(safeOpened, mineCount) {
-  const safeCells = TOTAL_CELLS - mineCount;
-  const opened = Math.max(0, Math.min(safeCells, Number(safeOpened) || 0));
-  const paidOpened = paidSafeOpenedFromCount(opened);
-
-  // First safe tile is a user-friendly protection only.
-  // It must NOT increase payout, otherwise Mines becomes too easy.
-  if (paidOpened <= 0) return 1;
-
-  let multiplier = 1;
-  const remainingCellsAfterFree = Math.max(1, TOTAL_CELLS - FIRST_SAFE_FREE_PICKS);
-  const remainingSafeAfterFree = Math.max(1, safeCells - FIRST_SAFE_FREE_PICKS);
-
-  for (let i = 0; i < paidOpened; i += 1) {
-    multiplier *= (remainingCellsAfterFree - i) / Math.max(1, remainingSafeAfterFree - i);
-  }
-
-  const adjusted = multiplier * (1 - HOUSE_EDGE) * PAYOUT_DAMPING;
-  const capped = Math.min(adjusted, MAX_PAYOUT_MULTIPLIER);
-  return Math.max(1.01, Math.floor(capped * 100) / 100);
+function calculateMultiplier(safeOpened, mineCount, tables) {
+  return getMineMultiplier(tables, safeOpened, mineCount);
 }
 
 function currentMultiplier(game) {
-  return calculateMultiplier(game.openedSafe.size, game.mineCount);
+  return calculateMultiplier(game.openedSafe.size, game.mineCount, game.multiplierTables);
 }
 
 function canCashOut(game) {
@@ -142,10 +135,9 @@ async function capPayout(game, payout) {
   const treasury = await getTreasury();
   const ownerBalance = Math.max(0, Number(treasury?.ownerBalance || 0));
   const maxByCap = Math.floor(ownerBalance * CAP_PERCENT);
-  const maxByMultiplier = Math.floor(game.bet * MAX_PAYOUT_MULTIPLIER);
   const maxAllowed = Math.max(
     game.bet,
-    Math.min(ownerBalance, maxByMultiplier, maxByCap > 0 ? maxByCap : ownerBalance)
+    Math.min(ownerBalance, maxByCap > 0 ? maxByCap : ownerBalance)
   );
   return Math.max(0, Math.min(Number(payout) || 0, maxAllowed));
 }
@@ -247,9 +239,8 @@ async function recordMinesTournament(game, payout, result) {
         mines: game.mineCount,
         safeOpened: game.openedSafe.size,
         paidSafeOpened: paidSafeOpened(game),
-        houseEdge: HOUSE_EDGE,
-        payoutDamping: PAYOUT_DAMPING,
-        maxPayoutMultiplier: MAX_PAYOUT_MULTIPLIER,
+        houseEdge: game.houseEdge,
+        multiplierRtp: game.multiplierRtp,
       },
     });
   } catch (err) {
@@ -263,7 +254,7 @@ async function payoutAndSettle(bot, game, reason) {
   if(game.processing) return;
   game.processing=true;
   try {
-    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:HOUSE_EDGE,payoutDamping:PAYOUT_DAMPING,maxPayoutMultiplier:MAX_PAYOUT_MULTIPLIER,reason});
+    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:game.houseEdge,multiplierRtp:game.multiplierRtp,reason});
     game.settled=true;
     if(game.timeoutHandle) clearTimeout(game.timeoutHandle);
     clearGame(game.id);
@@ -352,6 +343,7 @@ async function startMines(ctx, bot, parsed) {
   }
 
   const user = await getUser(userId);
+  const roundMultiplierConfig = multiplierConfig(await getMinesRtp().catch(() => DEFAULT_MULTIPLIER_RTP));
 
   if (Number(user?.balance || 0) < bet) {
     return replyHTML(ctx, '❌ Balance မလုံလောက်ပါ။', options);
@@ -380,6 +372,9 @@ async function startMines(ctx, bot, parsed) {
       user: ctx.from,
       bet,
       mineCount,
+      multiplierRtp: roundMultiplierConfig.rtp,
+      houseEdge: 1 - roundMultiplierConfig.rtp,
+      multiplierTables: roundMultiplierConfig.tables,
       minePositions: null,
       openedSafe: new Set(),
       explodedIndex: null,
@@ -393,7 +388,7 @@ async function startMines(ctx, bot, parsed) {
       ctx,
       minesText(
         game,
-        `❔ Safe tile ကိုရွေးပါ။ ပထမ tile က safe protection ပါ၊ payout multiplier မတက်သေးပါ။ Cash Out က safe ${MIN_CASHOUT_SAFE_PICKS} ခုဖွင့်ပြီးမှပေါ်မယ်။`
+        `❔ Safe tile ကိုရွေးပါ။ ပထမ tile က safe ဖြစ်ပြီး safe tile တစ်ခုချင်းစီဖွင့်တိုင်း multiplier တိုးပါမယ်။ Cash Out က safe ${MIN_CASHOUT_SAFE_PICKS} ခုဖွင့်ပြီးမှပေါ်မယ်။`
       ),
       {
         ...options,
