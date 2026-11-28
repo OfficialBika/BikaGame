@@ -3,6 +3,7 @@
 const { COIN, MINES } = require('../../config/constants');
 const {
   buildMineMultiplierTables,
+  buildMineMultiplierTable,
   getMineMultiplier,
 } = require('../../games/minesMultiplier');
 const {
@@ -11,6 +12,7 @@ const {
   treasuryPayToUser,
 } = require('../../services/economyService');
 const { getTreasury } = require('../../services/treasuryService');
+const { getMinesRtp } = require('../../services/minesRtpService');
 const { checkCooldown } = require('../../services/cooldownService');
 const { recordDailyTournament } = require('../../services/tournamentService');
 const { replyHTML, editByIds } = require('../../utils/telegram');
@@ -28,19 +30,28 @@ const ALLOWED_MINES = Array.isArray(MINES?.allowedMines) && MINES.allowedMines.l
   : [3, 5, 7, 10];
 const ACTION_TIMEOUT_MS = Number(MINES?.actionTimeoutMs || process.env.MINES_ACTION_TIMEOUT_MS || 120_000);
 const MAX_ACTIVE = Number(MINES?.maxActive || process.env.MINES_MAX_ACTIVE || 30);
-const MULTIPLIER_RTP = Math.max(0.90, Math.min(0.99, Number(MINES?.multiplierRtp ?? 0.95)));
-const HOUSE_EDGE = 1 - MULTIPLIER_RTP;
+const DEFAULT_MULTIPLIER_RTP = Math.max(0.90, Math.min(0.99, Number(MINES?.multiplierRtp ?? 0.95)));
 const CAP_PERCENT = Math.max(0.01, Math.min(1, Number(MINES?.capPercent || 0.10)));
 const MIN_CASHOUT_SAFE_PICKS = Math.max(1, Math.min(TOTAL_CELLS - 1, Number(MINES?.minCashoutSafePicks || process.env.MINES_MIN_CASHOUT_SAFE_PICKS || 4)));
 const FIRST_SAFE_FREE_PICKS = Math.max(0, Math.min(1, Number(MINES?.firstSafeFreePicks ?? process.env.MINES_FIRST_SAFE_FREE_PICKS ?? 1)));
-// Each allowed mine count gets a separate precomputed multiplier table.
+// Tables are cached per RTP so changing the owner setting affects only new rounds.
 const MAX_SAFE_PAYOUT = Number.MAX_SAFE_INTEGER;
-const MULTIPLIER_TABLES = buildMineMultiplierTables({
-  boardSize: BOARD_SIZE,
-  mineCounts: ALLOWED_MINES,
-  firstSafeFreePicks: FIRST_SAFE_FREE_PICKS,
-  multiplierRtp: MULTIPLIER_RTP,
-});
+const multiplierTableCache = new Map();
+
+function multiplierConfig(rtp) {
+  const normalized = Math.max(0.90, Math.min(0.99, Number(rtp) || DEFAULT_MULTIPLIER_RTP));
+  let tables = multiplierTableCache.get(normalized);
+  if (!tables) {
+    tables = buildMineMultiplierTables({
+      boardSize: BOARD_SIZE,
+      mineCounts: ALLOWED_MINES,
+      firstSafeFreePicks: FIRST_SAFE_FREE_PICKS,
+      multiplierRtp: normalized,
+    });
+    multiplierTableCache.set(normalized, tables);
+  }
+  return { rtp: normalized, tables };
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -115,12 +126,12 @@ function paidSafeOpened(game) {
   return paidSafeOpenedFromCount(game?.openedSafe?.size || 0);
 }
 
-function calculateMultiplier(safeOpened, mineCount) {
-  return getMineMultiplier(MULTIPLIER_TABLES, safeOpened, mineCount);
+function calculateMultiplier(safeOpened, mineCount, tables) {
+  return getMineMultiplier(tables, safeOpened, mineCount);
 }
 
 function currentMultiplier(game) {
-  return calculateMultiplier(game.openedSafe.size, game.mineCount);
+  return calculateMultiplier(game.openedSafe.size, game.mineCount, game.multiplierTables);
 }
 
 function canCashOut(game) {
@@ -248,8 +259,8 @@ async function recordMinesTournament(game, payout, result) {
         mines: game.mineCount,
         safeOpened: game.openedSafe.size,
         paidSafeOpened: paidSafeOpened(game),
-        houseEdge: HOUSE_EDGE,
-        multiplierRtp: MULTIPLIER_RTP,
+        houseEdge: game.houseEdge,
+        multiplierRtp: game.multiplierRtp,
         multiplierCap: null,
       },
     });
@@ -272,7 +283,7 @@ async function payoutAndSettle(bot, game, reason) {
     throw err;
   }
   try {
-    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:HOUSE_EDGE,multiplierRtp:MULTIPLIER_RTP,multiplierCap:null,reason});
+    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:game.houseEdge,multiplierRtp:game.multiplierRtp,multiplierCap:null,reason});
     game.settled=true;
     if(game.timeoutHandle) clearTimeout(game.timeoutHandle);
     clearGame(game.id);
@@ -362,6 +373,7 @@ async function startMines(ctx, bot, parsed) {
 
   await require('../../services/i18nService').getPreferredLanguage(userId);
   const user = await getUser(userId);
+  const multiplierConfigForRound = multiplierConfig(await getMinesRtp().catch(() => DEFAULT_MULTIPLIER_RTP));
 
   if (Number(user?.balance || 0) < bet) {
     return replyHTML(ctx, '❌ Insufficient balance.', options);
@@ -390,6 +402,9 @@ async function startMines(ctx, bot, parsed) {
       user: ctx.from,
       bet,
       mineCount,
+      multiplierRtp: multiplierConfigForRound.rtp,
+      houseEdge: 1 - multiplierConfigForRound.rtp,
+      multiplierTables: multiplierConfigForRound.tables,
       minePositions: null,
       firstSafeIndex: null,
       openedSafe: new Set(),
