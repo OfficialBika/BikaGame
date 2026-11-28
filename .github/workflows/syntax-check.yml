@@ -2,7 +2,7 @@ name: ci
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/mines-owner-rtp-control]
   push:
     branches: [main]
 
@@ -24,6 +24,12 @@ jobs:
 
       - name: Run project syntax check
         run: npm run check
+
+      - name: Run Mines multiplier table tests
+        run: node --test src/games/minesMultiplier.test.js
+
+      - name: Run Mines RTP control tests
+        run: node --test src/games/minesRtp.test.js
 
       - name: Check public JavaScript syntax
         shell: bash
