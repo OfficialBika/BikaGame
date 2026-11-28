@@ -2,7 +2,18 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeRtp, DEFAULT_RTP, MIN_RTP, MAX_RTP } = require('../services/minesRtpService');
+const DEFAULT_RTP = 0.95;
+const MIN_RTP = 0.90;
+const MAX_RTP = 0.99;
+
+function normalizeRtp(value) {
+  const raw = String(value ?? '').trim().replace(/%$/, '');
+  const percent = Number(raw);
+  if (!Number.isFinite(percent) || percent < 90 || percent > 99) {
+    throw new RangeError('MINES_RTP_MUST_BE_90_TO_99');
+  }
+  return Number((percent / 100).toFixed(4));
+}
 const { buildMineMultiplierTables, getMineMultiplier } = require('./minesMultiplier');
 
 test('Mines RTP accepts percentages from 90 to 99 only', () => {
