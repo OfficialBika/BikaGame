@@ -3,6 +3,7 @@
 const { COIN, MINES } = require('../../config/constants');
 const { buildMineMultiplierTables, getMineMultiplier } = require('../../games/minesMultiplier');
 const { getMinesRtp } = require('../../services/minesRtpService');
+const { claimMinesSettlement } = require('../../games/minesSettlement');
 const {
   getUser,
   userPayToTreasury,
@@ -248,11 +249,10 @@ async function recordMinesTournament(game, payout, result) {
   }
 }
 
-async function payoutAndSettle(bot, game, reason) {
-  const rawPayout=cashoutAmount(game);
-  const payout=await capPayout(game,rawPayout);
-  if(game.processing) return;
-  game.processing=true;
+async function payoutAndSettle(bot, game, reason, processingClaimed = false) {
+  if (!claimMinesSettlement(game, processingClaimed)) return;
+  const rawPayout = cashoutAmount(game);
+  const payout = await capPayout(game, rawPayout);
   try {
     await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:game.houseEdge,multiplierRtp:game.multiplierRtp,reason});
     game.settled=true;
@@ -519,7 +519,7 @@ module.exports = (bot) => {
         }
 
         await answerOnce('Cash out...');
-        return payoutAndSettle(bot, game, 'cashout');
+        return payoutAndSettle(bot, game, 'cashout', true);
       }
 
       if (action !== 'OPEN' || !Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= TOTAL_CELLS) {
