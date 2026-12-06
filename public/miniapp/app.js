@@ -1,7 +1,7 @@
 (() => {
   const tg = window.Telegram?.WebApp,
     initData = tg?.initData || '',
-    CORE = '/miniapp/app-core.js?v=20261206-rps',
+    CORE = '/miniapp/app-core.js?v=20261206-ui1',
     esc = (v) =>
       String(v ?? '').replace(/[&<>\"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[m]),
     usr = () => tg?.initDataUnsafe?.user || {},
@@ -34,7 +34,6 @@
 ];const MINI_TRANSLATION_SOURCE = new WeakMap();
 function miniTranslate(value,lang=currentLocale){let out=String(value??'');const pairs=MINI_PHRASES.map(([src,rest])=>{const vals={en:src};for(const part of rest.split('|')){const i=part.indexOf(':');if(i>0)vals[part.slice(0,i)]=part.slice(i+1)}return {src,vals}}).sort((a,b)=>Math.max(b.src.length,...Object.values(b.vals).map(x=>x.length))-Math.max(a.src.length,...Object.values(a.vals).map(x=>x.length)));for(const p of pairs){for(const v of Object.values(p.vals)){if(v&&v!==p.src)out=out.split(v).join(p.src)}}for(const p of pairs){const v=p.vals[lang]||p.src;if(v!==p.src)out=out.split(p.src).join(v)}return out}
 function applyStaticMiniTranslations(root=document.body){const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(p.tagName)||p.closest('[data-no-mini-translate]'))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);nodes.forEach(n=>{if(!MINI_TRANSLATION_SOURCE.has(n))MINI_TRANSLATION_SOURCE.set(n,n.nodeValue);const value=miniTranslate(MINI_TRANSLATION_SOURCE.get(n));if(n.nodeValue!==value)n.nodeValue=value});root.querySelectorAll?.('input[placeholder],button[aria-label]').forEach(el=>{for(const attr of ['placeholder','aria-label'])if(el.hasAttribute(attr)){const store=el.__miniTranslationSources||(el.__miniTranslationSources={});if(!(attr in store))store[attr]=el.getAttribute(attr);const value=miniTranslate(store[attr]);if(value!==el.getAttribute(attr))el.setAttribute(attr,value)}})}window.bikaTranslateText=miniTranslate;window.bikaSetLocale=lang=>{currentLocale=String(lang||'en').toLowerCase();document.documentElement.lang=currentLocale;document.documentElement.dir=currentLocale==='ar'?'rtl':'ltr';applyStaticMiniTranslations()};
-  function addCss(id,href){if(!document.getElementById(id)){let s=document.createElement('link');s.id=id;s.rel='stylesheet';s.href=href;document.head.appendChild(s)}}function css(){addCss('bika-reference-v41','/miniapp/bika-reference-v41.css?v=20261007-v60')}
 
   function finishSplash() {
     const splash = document.getElementById('bikaSplash');
@@ -62,6 +61,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     if (!p) return;
     p.classList.remove('open');
     document.body.style.overflow = '';
+    document.dispatchEvent(new Event('bika:page'));
     setTimeout(() => {
       if (!p.classList.contains('open')) p.style.display = 'none';
     }, 260);
@@ -479,7 +479,6 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
   function settings(){openPage(miniTranslate('Settings'),'<div class="bnp-kicker">BIKA PREFERENCES</div><h2 class="bnp-heading">Language</h2><section class="bnp-card wallet-card"><label class="wallet-label" for="miniLanguage">DISPLAY LANGUAGE</label><select id="miniLanguage" class="wallet-input"><option value="my">🇲🇲 မြန်မာ</option><option value="en">🇬🇧 English</option><option value="cn">🇨🇳 中文</option><option value="jp">🇯🇵 日本語</option><option value="kr">🇰🇷 한국어</option><option value="fr">🇫🇷 Français</option><option value="ru">🇷🇺 Русский</option><option value="hi">🇮🇳 हिन्दी</option><option value="ar">🇸🇦 العربية</option></select><div id="miniLanguageStatus" class="wallet-status"></div></section>');const select=document.getElementById('miniLanguage'),status=document.getElementById('miniLanguageStatus');select.value=currentLocale;select.onchange=async()=>{select.disabled=true;status.textContent='Saving…';try{await api('/api/mini/language',{language:select.value});currentLocale=select.value;window.bikaSetLocale(currentLocale);status.textContent=miniTranslate('Language saved',currentLocale);toast(status.textContent)}catch(e){status.textContent=e.message}finally{select.disabled=false}}}
 
   function boot() {
-    css();
     const pages = {
       games,
       wallet,
@@ -538,5 +537,5 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     finishSplash();
   };
   document.head.appendChild(script);
-  const miniObserver=new MutationObserver(records=>{if(!window.bikaSetLocale)return;for(const record of records){for(const node of record.addedNodes){if(node.nodeType===Node.TEXT_NODE){const parent=node.parentElement;if(parent&&!/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(parent.tagName))applyStaticMiniTranslations(parent)}else if(node.nodeType===Node.ELEMENT_NODE)applyStaticMiniTranslations(node)}}});miniObserver.observe(document.body,{childList:true,subtree:true})
+  const miniObserver=new MutationObserver(records=>{if(!window.bikaSetLocale||currentLocale==='en')return;for(const record of records){for(const node of record.addedNodes){if(node.nodeType===Node.TEXT_NODE){const parent=node.parentElement;if(parent&&!/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(parent.tagName))applyStaticMiniTranslations(parent)}else if(node.nodeType===Node.ELEMENT_NODE)applyStaticMiniTranslations(node)}}});miniObserver.observe(document.body,{childList:true,subtree:true})
 })();

@@ -2,7 +2,7 @@
    Presentation-only layer. Imports V40 so existing game/layout selectors remain intact,
    then upgrades the Mini App toward the supplied premium gaming-dashboard reference.
 */
-@import url('/miniapp/bika-command-v40.css?v=20261007-v40');
+
 
 :root{
   --v41-bg:#04050d;

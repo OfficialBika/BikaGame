@@ -1,0 +1,110 @@
+'use strict';
+// Browser smoke tests use only local, synthetic fixture data. Never use production credentials.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const express = require('express');
+const { chromium } = require('playwright');
+const { once } = require('node:events');
+const base = path.resolve(__dirname, '../public/miniapp');
+const app = express();
+app.get(['/miniapp','/miniapp/'], (_,res) => res.sendFile(path.join(base,'index.html')));
+app.get(['/miniapp/v2','/miniapp/v2/'], (_,res) => res.sendFile(path.join(base,'v2','index.html')));
+app.use('/miniapp',express.static(base));
+const limits = { minBet:50,maxBet:10000 };
+const segments = Array.from({length:10},(_,index)=>({index,label:String(index+1),color:['#315fba','#9764bb','#26908e'][index%3]}));
+const config = {ok:true,coin:'TEST',slot:limits,crash:{...limits,maxMultiplier:10},plinko:{...limits,buckets:Array.from({length:9},(_,index)=>({index,label:'x1'}))},wheel:{...limits,segments,segmentDegrees:36},mines:limits};
+const user={id:7,first_name:'Fixture',firstName:'Fixture',username:'fixture',balance:123456,language:'en'};
+const mock = {
+  '/api/mini/config':config,
+  '/api/mini/me':{ok:true,user},
+  '/api/mini/background-music':{ok:true,enabled:false},
+  '/api/mini/history':{ok:true,items:[]},
+  '/api/mini/wallet':{ok:true,wallet:{balance:user.balance,walletId:'BIKA-FIXTURE',maskedWalletId:'••••TURE'}},
+  '/api/mini/mines/status':{ok:true,game:null,balance:user.balance},
+  '/api/mini/wheel/daily-status':{ok:true,available:true,baseReward:10,dateKey:'2026-12-06'},
+};
+async function main() {
+  const server=app.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  let browser;
+  try {
+    browser=await chromium.launch({headless:true});
+    await fs.mkdir('ui-screenshots',{recursive:true});
+    for (const width of [320,390,430,768]) {
+      const context=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});
+      const page=await context.newPage();
+      const errors=[],unexpected=[];
+      let polls=0,activePolls=0,maxPolls=0;
+      page.on('pageerror',error=>errors.push(error.stack||error.message));
+      await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'synthetic-ui-fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'}},ready(){},expand(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
+      await page.route('**/api/mini/**',async route=>{
+        const url=new URL(route.request().url()).pathname;
+        if(url==='/api/mini/crash/status'){
+          polls++;activePolls++;maxPolls=Math.max(maxPolls,activePolls);
+          // A slow fixture exposes overlapping requests, without contacting the real API.
+          await new Promise(resolve=>setTimeout(resolve,100));
+          await route.fulfill({json:{ok:true,serverNowMs:Date.now(),onlineCount:1,balance:user.balance,history:[],round:{no:1,state:'betting',secondsLeft:12,betSeconds:15,multiplier:1,players:[],playerCount:0,me:{inRound:false}}}});
+          activePolls--;return;
+        }
+        if(!Object.hasOwn(mock,url)){unexpected.push(url);await route.fulfill({status:400,json:{ok:false,error:'Unexpected fixture route'}});return;}
+        await route.fulfill({json:mock[url]});
+      });
+      const capture=async(label,selector)=>{
+        await page.locator(selector).waitFor({state:'visible'});
+        assert(await page.locator(selector).evaluate(el=>el.getBoundingClientRect().width<=innerWidth+1),label+' panel wider than viewport');
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),label+' document horizontal overflow');
+        await page.screenshot({path:'ui-screenshots/'+width+'-'+label+'.png',animations:'disabled'});
+      };
+      await page.goto(origin+'/miniapp');
+      await page.locator('#bikaSplash').waitFor({state:'hidden'});
+      await page.waitForFunction(()=>document.querySelector('#stickyBalanceText')?.textContent.includes('123,456'));
+      await capture('home','#home.active');
+      for(const id of ['crash','slot','plinko','wheel','mines']){
+        await page.evaluate(id=>window.openPanel(id),id);
+        await capture(id,'#'+id+'.active');
+      }
+      assert.equal(await page.locator('#minesBoard .mine-tile').count(),25);
+      assert.equal(await page.locator('#wheelDisk .wheel-mark').count(),10);
+      await page.evaluate(()=>window.openPanel('home'));
+      // Account overlay routes retain their original action bindings.
+      for(const tab of ['games','wallet','history','profile']){
+        await page.locator('[data-nav="'+tab+'"]:visible').first().click();
+        await capture(tab,'#bikaNavPage.open');
+        if(tab==='games'){
+          await page.locator('#gamesSearchInput').fill('plinko');
+          assert.equal(await page.locator('#gamesSearchGrid [data-game]').count(),1);
+        }
+        if(tab==='wallet'){
+          await page.locator('#walletTransfer').click();
+          await capture('transfer','#bikaNavPage.open');
+          assert(await page.locator('#transferAmount').isVisible());
+        }
+        await page.locator('#bnpBack').click();
+        await page.locator('#bikaNavPage').waitFor({state:'hidden'});
+      }
+      assert(polls>0,'live fixture was never polled');
+      assert.equal(maxPolls,1,'overlapping v1 status requests');
+      await page.goto(origin+'/miniapp/v2');
+      await page.locator('#bikaSplash').waitFor({state:'hidden'});
+      await capture('v2-home','#screen-home.is-active');
+      for(const tab of ['games','activity','wallet','profile']){
+        await page.locator('.bottom-nav [data-nav="'+tab+'"]').click();
+        await capture('v2-'+tab,'#screen-'+tab+'.is-active');
+      }
+      await page.locator('.bottom-nav [data-nav="games"]').click();
+      await page.locator('#allGames [data-game="rocket"]').click();
+      await capture('v2-rocket','#screen-game.is-active');
+      assert.equal(await page.locator('#livePlayersCount').count(),1,'live player count node must survive polling');
+      assert.deepEqual(errors,[],'uncaught browser errors at width '+width);
+      assert.deepEqual(unexpected,[],'unmocked API calls at width '+width);
+      await context.close();
+    }
+    console.log('Mini App browser smoke tests passed for 320, 390, 430 and 768px.');
+  } finally {
+    await browser?.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -96,3 +96,25 @@ jobs:
       - name: Verify DB2 history modules load
         run: |
           BOT_TOKEN=ci-test MONGO_URI=mongodb://127.0.0.1:27017/bika_ci MONGO_URI_2=mongodb://127.0.0.1:27018/bika_ci_history DB_TWO_ENABLED=true DB_TWO_NAME=bika_ci_history OWNER_ID=1 node -e "require('./src/config/database'); require('./src/services/webBetHistoryService'); require('./src/services/gameHistoryRetentionService'); require('./src/services/transactionService'); console.log('DB2 history modules OK')"
+
+  miniapp-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install browser smoke test dependencies
+        run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund --no-save playwright@1.51.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Check responsive screens against local fixture data
+        run: node scripts/check-miniapp-ui.cjs
+      - name: Save UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miniapp-ui-screenshots
+          path: ui-screenshots/
+          if-no-files-found: ignore
