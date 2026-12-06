@@ -37,7 +37,7 @@ async function main() {
       const page=await context.newPage();
       const errors=[],unexpected=[];
       let polls=0,activePolls=0,maxPolls=0;
-      page.on('pageerror',error=>errors.push(error.message));
+      page.on('pageerror',error=>errors.push(error.stack||error.message));
       await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'synthetic-ui-fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'}},ready(){},expand(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
       await page.route('**/api/mini/**',async route=>{
         const url=new URL(route.request().url()).pathname;
@@ -96,6 +96,7 @@ async function main() {
       await page.locator('.bottom-nav [data-nav="games"]').click();
       await page.locator('#allGames [data-game="rocket"]').click();
       await capture('v2-rocket','#screen-game.is-active');
+      assert.equal(await page.locator('#livePlayersCount').count(),1,'live player count node must survive polling');
       assert.deepEqual(errors,[],'uncaught browser errors at width '+width);
       assert.deepEqual(unexpected,[],'unmocked API calls at width '+width);
       await context.close();
