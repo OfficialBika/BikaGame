@@ -67,7 +67,7 @@ export async function createBikaRocketScene(container, options = {}) {
   }
 
   function rebuildBackground() {
-    bg.removeChildren();
+    for (const child of bg.removeChildren()) child.destroy({ children: true });
     const base = new PIXI.Graphics()
       .rect(0,0,width,height)
       .fill({ color:0x030815, alpha:0.98 });
@@ -114,28 +114,20 @@ export async function createBikaRocketScene(container, options = {}) {
   }
 
   function buildGraph() {
-    graphLayer.removeChildren();
-    const glow = new PIXI.Graphics();
-    const crisp = new PIXI.Graphics();
-    const pts = [];
-    for(let i=0;i<=60;i++) pts.push(point(i/60));
-    glow.moveTo(pts[0].x,pts[0].y);
-    crisp.moveTo(pts[0].x,pts[0].y);
-    pts.slice(1).forEach(p=>{glow.lineTo(p.x,p.y);crisp.lineTo(p.x,p.y);});
-    glow.stroke({color:0xd83cff,width:10,alpha:0.06});
-    graphLayer.addChild(glow);
-    glow = new PIXI.Graphics();
-    glow.moveTo(pts[0].x,pts[0].y);
-    pts.slice(1).forEach(p=>glow.lineTo(p.x,p.y));
-    glow.stroke({color:0x3be7ff,width:5,alpha:0.13});
-    graphLayer.addChild(glow);
-    crisp = new PIXI.Graphics();
-    crisp.moveTo(pts[0].x,pts[0].y);
-    pts.slice(1).forEach(p=>crisp.lineTo(p.x,p.y));
-    crisp.stroke({color:0x69e9ff,width:2.2,alpha:0.92});
-    graphLayer.addChild(crisp);
+    for (const child of graphLayer.removeChildren()) child.destroy();
+    const points = Array.from({ length: 61 }, (_, index) => point(index / 60));
+    const origin = points[0];
+    const strokes = [
+      { color: 0xd83cff, width: 10, alpha: 0.06 },
+      { color: 0x3be7ff, width: 5, alpha: 0.13 },
+      { color: 0x69e9ff, width: 2.2, alpha: 0.92 }
+    ];
+    for (const stroke of strokes) {
+      const line = new PIXI.Graphics().moveTo(origin.x, origin.y);
+      for (const p of points.slice(1)) line.lineTo(p.x, p.y);
+      graphLayer.addChild(line.stroke(stroke));
+    }
 
-    const origin = pts[0];
     const head = new PIXI.Graphics()
       .circle(origin.x,origin.y,7).fill({color:0x54e8ff,alpha:0.9});
     graphLayer.addChild(head);
