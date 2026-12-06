@@ -1,6 +1,7 @@
 const tg = window.Telegram?.WebApp;
 const initData = tg?.initData || '';
 let config = null;
+let sessionError = initData ? '' : 'Open the Mini App from Telegram to sign in.';
 let pollTimer = null;
 let rafTimer = null;
 let liveRound = null;
@@ -8,6 +9,7 @@ let rocketVisual = null;
 let rocketVisualReady = null;
 let slotSpinTimer = null;
 let wheelRotation = 0;
+let wheelSpinning = false;
 const urlParams = new URLSearchParams(window.location.search);
 function getStartParam() {
   return String(
@@ -95,7 +97,7 @@ const AudioFX = (() => {
   }
   function arp(notes, baseDelay = 0, dur = 0.13, type = 'triangle', gain = 0.15) { notes.forEach((n, i) => tone(n, dur, type, gain, baseDelay + i * 0.075)); }
   function musicTick() {
-    if (!enabled || !ctx || !musicGain) return;
+    if (!enabled || !ctx || !musicGain || document.getElementById('bikaBackgroundMusic')?.paused === false) return;
     const notes = scales[scene] || scales.home;
     const n = notes[step % notes.length];
     tone(n, 0.7, scene === 'rocket' || scene === 'mines' ? 'sawtooth' : 'triangle', scene === 'slot' || scene === 'wheel' ? 0.045 : 0.035, 0, musicGain);
@@ -167,7 +169,19 @@ const AudioFX = (() => {
 function setText(id, value) { const el = $(id); if (el) el.textContent = value; return el; }
 function setHTML(id, value) { const el = $(id); if (el) el.innerHTML = value; return el; }
 function setClass(id, value) { const el = $(id); if (el) el.className = value; return el; }
-function setBusy(btn, busy, label) { if (!btn) return; if (busy) { btn.dataset.oldText = btn.textContent; btn.textContent = label || 'Loading...'; btn.disabled = true; } else { btn.textContent = btn.dataset.oldText || btn.textContent; btn.disabled = false; } }
+function setBusy(btn, busy, label) {
+  if (!btn) return;
+  if (busy) {
+    btn.dataset.busy = 'true';
+    btn.dataset.oldText = btn.textContent;
+    btn.textContent = label || 'Loading...';
+  } else {
+    delete btn.dataset.busy;
+    btn.textContent = btn.dataset.oldText || btn.textContent;
+    delete btn.dataset.oldText;
+  }
+  btn.disabled = busy;
+}
 function setBalance(value) { const text = `${fmt(value)} ${coin()}`; setText('balanceText', text); setText('stickyBalanceText', text); }
 function displayName(user = {}) { return [user.firstName || user.first_name, user.lastName || user.last_name].filter(Boolean).join(' ').trim() || user.username || 'Bika Player'; }
 function setPlayer(user = {}) { const name = displayName(user); setText('playerNameText', name); setText('avatarText', name.slice(0, 2).toUpperCase()); }
@@ -175,17 +189,34 @@ function escapeHtml(v) { return String(v ?? '').replaceAll('&','&amp;').replaceA
 function shortTime(ms) { const d = ms ? new Date(ms) : new Date(); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 
 async function api(path, body = {}) {
+  if (sessionError) throw new Error(sessionError);
   const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    sessionError = data.message || 'Please reopen the Mini App from Telegram.';
+    setText('notTelegram', sessionError);
+    $('notTelegram')?.classList.remove('hidden');
+    clearInterval(pollTimer);
+    clearInterval(bjPollTimer);
+    clearInterval(shanPollTimer);
+    cancelAnimationFrame(rafTimer);
+  }
   if (!res.ok || data.ok === false) { const err = new Error(data.message || data.error || 'Request failed'); err.payload = data; throw err; }
   return data;
 }
 
 async function loadConfig() {
   const res = await fetch('/api/mini/config', { cache: 'no-store' });
+  if (!res.ok) throw new Error('Unable to load game settings. Please reopen the Mini App.');
   config = await res.json();
   setText('slotRange', `${fmt(config.slot.minBet)} - ${fmt(config.slot.maxBet)} ${coin()}`);
   [['crashBet', config.crash.minBet], ['slotBet', config.slot.minBet], ['bjBet', config.blackjack?.minBet || 50], ['shanBet', config.shan?.minBet || 50], ['shanBankerStakeInput', config.shan?.minBankerStake || 1000], ['plinkoBet', config.plinko.minBet], ['wheelBet', config.wheel.minBet], ['minesBet', config.mines.minBet]].forEach(([id, value]) => { const el = $(id); if (el) el.value = value; });
+  const crashBet = $('crashBet');
+  if (crashBet) { crashBet.min = config.crash.minBet; crashBet.max = config.crash.maxBet; }
+  document.querySelectorAll('[data-crash-bet]').forEach(button => {
+    const amount = Number(button.dataset.crashBet);
+    button.disabled = amount < config.crash.minBet || amount > config.crash.maxBet;
+  });
   renderPlinkoPins();
   renderPlinkoBuckets();
   renderMinesBoard(null);
@@ -207,10 +238,12 @@ function openPanel(id) {
   if (navTarget) document.querySelectorAll('.nav-tabs .tab').forEach((el) => el.classList.toggle('active', el.dataset.b === navTarget));
   window.scrollTo({ top: 0, behavior: 'smooth' });
   const game = PANEL_TO_GAME[id];
+  if (id === 'home') document.dispatchEvent(new Event('bika:home'));
   if (game) loadHistory(game).catch(() => null);
-  if (id === 'wheel') loadWheelDailyStatus().catch(() => null);
-  if (id === 'blackjack') startBjPolling();
-  if (id === 'shan') { if (currentShanRoomId) { loadShanStatus().catch(() => null); startShanPolling(); } }
+  if (id === 'mines' && initData) refreshMinesStatus().catch(() => {});
+  if (id === 'wheel' && initData) loadWheelDailyStatus().catch(() => null);
+  if (id === 'blackjack' && initData) startBjPolling();
+  if (id === 'shan') { if (initData && currentShanRoomId) { loadShanStatus().catch(() => null); startShanPolling(); } }
 }
 
 
@@ -353,12 +386,15 @@ function renderPlayers(round) {
 }
 
 function renderRocket(status) {
+  if (status.serverNowMs < liveRound?.serverNowMs) return;
+  document.dispatchEvent(new CustomEvent('bika:round', { detail: status }));
   const prevAudioKey = liveRound ? `${liveRound.no || ''}:${liveRound.state || ''}` : '';
   const round = status.round || status.lastRound;
   if (!round) return;
   liveRound = { ...round, serverNowMs: status.serverNowMs, receivedAtMs: Date.now() };
   setText('onlineCountText', status.onlineCount ?? '—');
-  setBalance(status.balance ?? 0);
+  setText('rocketOnlineCount', status.onlineCount ?? '—');
+  if (status.balance != null) setBalance(status.balance);
   setText('roundTitle', `#${round.no || '—'} / 100`);
   setText('phaseChip', String(round.state || 'idle').toUpperCase());
   setText('playerCount', fmt(round.playerCount || 0));
@@ -367,9 +403,9 @@ function renderRocket(status) {
   renderPlayers(round);
   renderHistory(status.history);
   const cashBtn = $('cashoutBtn');
-  if (cashBtn) cashBtn.disabled = !(round.state === 'running' && round.me?.canCashout);
+  if (cashBtn) cashBtn.disabled = cashBtn.dataset.busy === 'true' || !(round.state === 'running' && round.me?.canCashout);
   const betBtn = $('crashStartBtn');
-  if (betBtn) betBtn.disabled = !(round.state === 'betting') || !!round.me?.inRound;
+  if (betBtn) betBtn.disabled = betBtn.dataset.busy === 'true' || round.state !== 'betting' || !!round.me?.inRound;
 
   const state = round.state;
   setText('rocketStageStatus', state === 'running' ? 'LIVE ROUND • AUTO' : state === 'crashed' ? 'ROUND ENDED • NEXT' : 'BETTING OPEN • AUTO');
@@ -414,15 +450,20 @@ function updateRocketFrame() {
   }
 }
 
+let crashPollPending = false;
 async function pollCrash() {
-  try { renderRocket(await api('/api/mini/crash/status')); } catch (err) { if (!initData) $('notTelegram')?.classList.remove('hidden'); }
+  if (crashPollPending || sessionError) return;
+  crashPollPending = true;
+  try { renderRocket(await api('/api/mini/crash/status')); }
+  catch (err) { setText('crashState', err.message); }
+  finally { crashPollPending = false; }
 }
 
 function startRocketRaf() { if (rafTimer) cancelAnimationFrame(rafTimer); const tick = () => { updateRocketFrame(); rafTimer = requestAnimationFrame(tick); }; tick(); }
 function startPolling() { if (pollTimer) clearInterval(pollTimer); pollCrash(); pollTimer = setInterval(pollCrash, 850); startRocketRaf(); }
 
-async function placeCrashBet() { const btn = $('crashStartBtn'); setBusy(btn, true, 'Joining...'); try { renderRocket(await api('/api/mini/crash/bet', { bet: $('crashBet')?.value })); AudioFX.sfx('bet'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); } }
-async function cashoutCrash() { const btn = $('cashoutBtn'); setBusy(btn, true, 'Cash Out...'); try { const data = await api('/api/mini/crash/cashout'); setBalance(data.balance); renderRocket(data); setHTML('crashResult', `🎉 Cash Out: <b>${fmt(data.payout)} ${coin()}</b> at <b>x${Number(data.effectiveMultiplier || 0).toFixed(2)}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); } }
+async function placeCrashBet() { const btn = $('crashStartBtn'); setBusy(btn, true, 'Joining...'); try { renderRocket(await api('/api/mini/crash/bet', { bet: $('crashBet')?.value })); AudioFX.sfx('bet'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = liveRound?.state !== 'betting' || !!liveRound?.me?.inRound; } }
+async function cashoutCrash() { const btn = $('cashoutBtn'); setBusy(btn, true, 'Cash Out...'); try { const data = await api('/api/mini/crash/cashout'); setBalance(data.balance); renderRocket(data); setHTML('crashResult', `🎉 Cash Out: <b>${fmt(data.payout)} ${coin()}</b> at <b>x${Number(data.effectiveMultiplier || 0).toFixed(2)}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = liveRound?.state !== 'running' || !liveRound?.me?.canCashout; } }
 
 function setSlotReels(reels = ['?', '?', '?']) { ['slotReelA','slotReelB','slotReelC'].forEach((id, i) => setText(id, String(reels[i] || '?') === '7' ? '7️⃣' : String(reels[i] || '?'))); }
 function startSlotAnimation() {
@@ -559,8 +600,8 @@ async function loadWheelDailyStatus() {
     const data = await api('/api/mini/wheel/daily-status');
     const btn = $('dailyWheelBtn');
     const info = $('dailyWheelInfo');
-    if (btn) btn.disabled = !data.available;
-    if (btn) btn.textContent = data.available ? 'FREE DAILY SPIN' : 'CLAIMED TODAY';
+    if (btn && btn.dataset.busy !== 'true') btn.disabled = !data.available;
+    if (btn && btn.dataset.busy !== 'true') btn.textContent = data.available ? 'FREE DAILY SPIN' : 'CLAIMED TODAY';
     if (info) {
       if (data.available) info.innerHTML = `1 free spin today • base reward <b>${fmt(data.baseReward)} ${coin()}</b>`;
       else info.innerHTML = `Claimed today: <b>${escapeHtml(data.last?.label || '—')}</b> • next reset tomorrow`;
@@ -583,7 +624,7 @@ function wheelFallbackBuild(segments) {
   disk.classList.remove('wheel-3d-host');
   disk.classList.add('wheel-2d-fallback');
   disk.style.setProperty('--fallback-count', String(Math.max(1, colors.length)));
-  disk.style.background = `conic-gradient(from -90deg,${colors.map((color, i) => `${color} ${i * (360 / colors.length)}deg ${(i + 1) * (360 / colors.length)}deg`).join(',')})`;
+  disk.style.background = `conic-gradient(from 0deg,${colors.map((color, i) => `${color} ${i * (360 / colors.length)}deg ${(i + 1) * (360 / colors.length)}deg`).join(',')})`;
   disk.innerHTML = '';
   if (legend) legend.innerHTML = list.map((s) => `<span>${escapeHtml(s.label || '')}</span>`).join('');
 }
@@ -616,6 +657,8 @@ function buildWheel() {
 }
 
 async function spinWheel() {
+  if (wheelSpinning) return;
+  wheelSpinning = true;
   const btn = $('wheelBtn');
   const centerBtn = $('wheelCenterBtn');
   setBusy(btn, true, 'SPINNING...');
@@ -643,18 +686,23 @@ async function spinWheel() {
     tg?.HapticFeedback?.notificationOccurred?.('error');
   } finally {
     setBusy(btn, false);
+    wheelSpinning = false;
     if (centerBtn) { centerBtn.disabled = false; centerBtn.classList.remove('is-busy'); centerBtn.removeAttribute('aria-busy'); }
   }
 }
 
 async function spinDailyWheel() {
+  if (wheelSpinning) return;
+  wheelSpinning = true;
   const btn = $('dailyWheelBtn');
   setBusy(btn, true, 'CLAIMING...');
+  let claimed = false;
   setClass('wheelResult','result muted');
   setText('wheelResult','🎁 Daily Free Spin လည်နေပါတယ်...');
   renderWheelTarget(null);
   try {
     const data = await api('/api/mini/wheel/daily-spin');
+    claimed = true;
     spinWheelTo(data.segment?.index, data.stopAngleDegrees, 'daily');
     await sleep(5950);
     setBalance(data.balance);
@@ -663,16 +711,19 @@ async function spinDailyWheel() {
     setClass('wheelResult', `result ${won ? 'win' : 'lose'}`);
     setHTML('wheelResult', `🎁 Daily Result: <b>${escapeHtml(data.segment?.label || '?')}</b> • Bonus: <b>${fmt(data.payout)} ${coin()}</b>`);
     refreshAllVisibleHistory();
-    await loadWheelDailyStatus();
     AudioFX.sfx(won ? 'win' : 'lose');
     tg?.HapticFeedback?.notificationOccurred?.(won ? 'success' : 'warning');
   } catch (err) {
     AudioFX.sfx('error');
     setClass('wheelResult','result lose');
     setText('wheelResult', err.message);
-    await loadWheelDailyStatus();
     tg?.HapticFeedback?.notificationOccurred?.('error');
-  } finally { setBusy(btn, false); }
+  } finally {
+    setBusy(btn, false);
+    wheelSpinning = false;
+    if (btn && claimed) { btn.disabled = true; btn.textContent = 'CLAIMED TODAY'; }
+    await loadWheelDailyStatus();
+  }
 }
 
 
@@ -759,19 +810,19 @@ async function joinBlackjack() {
     renderBjRoom(data); AudioFX.sfx('cardDeal'); loadHistory('blackjack').catch(() => null);
     tg?.HapticFeedback?.notificationOccurred?.('success');
   } catch (err) { setClass('bjResult','result lose'); setText('bjResult', err.message); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; } loadBjStatus().catch(() => null); }
+  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadBjStatus().catch(() => null); }
 }
 async function hitBlackjack() {
   const btn = $('bjHitBtn'); setBusy(btn, true, 'HIT...');
   try { const data = await api('/api/mini/blackjack/hit', { roomId: currentBjRoomId }); renderBjRoom(data); AudioFX.sfx('cardDeal'); if (data.room?.state === 'finished') { AudioFX.sfx('win'); loadHistory('blackjack').catch(() => null); } tg?.HapticFeedback?.impactOccurred?.('medium'); }
   catch (err) { setClass('bjResult','result lose'); setText('bjResult', err.message); tg?.HapticFeedback?.notificationOccurred?.('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; } loadBjStatus().catch(() => null); }
+  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadBjStatus().catch(() => null); }
 }
 async function standBlackjack() {
   const btn = $('bjStandBtn'); setBusy(btn, true, 'STAND...');
   try { const data = await api('/api/mini/blackjack/stand', { roomId: currentBjRoomId }); renderBjRoom(data); AudioFX.sfx('cardDeal'); if (data.room?.state === 'finished') { AudioFX.sfx('win'); loadHistory('blackjack').catch(() => null); } tg?.HapticFeedback?.impactOccurred?.('light'); }
   catch (err) { setClass('bjResult','result lose'); setText('bjResult', err.message); tg?.HapticFeedback?.notificationOccurred?.('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; } loadBjStatus().catch(() => null); }
+  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadBjStatus().catch(() => null); }
 }
 
 
@@ -913,7 +964,7 @@ async function joinShan() {
     renderShanRoom(data); AudioFX.sfx('bet'); startShanPolling();
     tg?.HapticFeedback?.notificationOccurred?.('success');
   } catch (err) { setClass('shanResult','result lose'); setText('shanResult', err.message); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; } loadShanStatus().catch(() => null); }
+  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadShanStatus().catch(() => null); }
 }
 async function drawShan() {
   const btn = $('shanDrawBtn'); setBusy(btn, true, 'DRAW...');
@@ -921,7 +972,7 @@ async function drawShan() {
     const data = await api('/api/mini/shan/draw', { roomId: currentShanRoomId });
     renderShanRoom(data); AudioFX.sfx('cardSlide'); if (data.room?.state === 'finished') { AudioFX.sfx('reveal'); loadHistory('shan').catch(() => null); }
   } catch (err) { setClass('shanResult','result lose'); setText('shanResult', err.message); AudioFX.sfx('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; } loadShanStatus().catch(() => null); }
+  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadShanStatus().catch(() => null); }
 }
 async function stayShan() {
   const btn = $('shanStayBtn'); setBusy(btn, true, 'STAY...');
@@ -929,14 +980,37 @@ async function stayShan() {
     const data = await api('/api/mini/shan/stay', { roomId: currentShanRoomId });
     renderShanRoom(data); AudioFX.sfx('turn'); if (data.room?.state === 'finished') { AudioFX.sfx('reveal'); loadHistory('shan').catch(() => null); }
   } catch (err) { setClass('shanResult','result lose'); setText('shanResult', err.message); AudioFX.sfx('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; } loadShanStatus().catch(() => null); }
+  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadShanStatus().catch(() => null); }
 }
 
 function renderMinesBoard(game) { const board = $('minesBoard'); if (!board) return; const tiles = game?.tiles || Array.from({length:25}, (_, i) => ({ index:i, label:'hidden' })); board.innerHTML = tiles.map((t) => { const cls = t.exploded ? 'boom' : t.label === 'mine' ? 'mine' : t.opened ? 'safe' : ''; const icon = t.exploded ? '💥' : t.label === 'mine' ? '💣' : t.opened ? '💎' : '?'; return `<button class="mine-tile ${cls}" data-mine-index="${t.index}" ${game?.state !== 'playing' || t.opened ? 'disabled' : ''}>${icon}</button>`; }).join(''); }
-function renderMines(game, balance) { if (balance != null) setBalance(balance); renderMinesBoard(game); setText('minesSafe', game ? `${game.safeOpened}/${25 - game.mineCount}` : '0'); setText('minesMulti', `x${Number(game?.multiplier || 1).toFixed(2)}`); setText('minesCash', game?.cashoutLocked ? 'Locked' : `${fmt(game?.cashoutEstimate || 0)} ${coin()}`); const cashBtn = $('minesCashoutBtn'); if (cashBtn) cashBtn.disabled = !game || game.cashoutLocked || game.state !== 'playing'; }
-async function startMines() { const btn = $('minesStartBtn'); setBusy(btn, true, 'STARTING...'); try { const data = await api('/api/mini/mines/start', { bet: $('minesBet')?.value }); renderMines(data.game, data.balance); AudioFX.sfx('bet'); setClass('minesResult','result muted'); setText('minesResult', `Safe ${data.game.minCashoutSafe} ခုဖွင့်ပြီးမှ Cash Out လုပ်နိုင်ပါတယ်။`); } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } finally { setBusy(btn, false); } }
-async function openMine(index) { try { const data = await api('/api/mini/mines/open', { index }); renderMines(data.game, data.balance); if (data.result === 'lost') { setClass('minesResult','result lose'); setText('minesResult', '💥 BOOM! Mine ထိသွားပါပြီ။'); AudioFX.sfx('mineBoom'); refreshAllVisibleHistory(); } else { setClass('minesResult','result win'); setText('minesResult', '💎 Safe! ဆက်ဖွင့်မလား Cash Out လုပ်မလား ရွေးပါ။'); AudioFX.sfx('mineGem'); } } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } }
-async function cashoutMines() { const btn = $('minesCashoutBtn'); setBusy(btn, true, 'CASHING...'); try { const data = await api('/api/mini/mines/cashout'); renderMines(data.game, data.balance); setClass('minesResult','result win'); setHTML('minesResult', `✅ Cash Out Success: <b>${fmt(data.payout)} ${coin()}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } finally { setBusy(btn, false); } }
+let minesGame = null;
+let minesExpiryTimer;
+async function refreshMinesStatus() {
+  const previous = minesGame;
+  const status = await api('/api/mini/mines/status');
+  if (minesGame !== previous) return;
+  renderMines(status.game, status.balance);
+  if (previous?.state === 'playing' && !status.game) setText('minesResult', 'Round ended. You can start a new game.');
+}
+function updateMinesButtons() {
+  const playing = minesGame?.state === 'playing';
+  const start = $('minesStartBtn');
+  const cash = $('minesCashoutBtn');
+  if (start) start.disabled = start.dataset.busy === 'true' || playing;
+  if (cash) cash.disabled = cash.dataset.busy === 'true' || !playing || minesGame.cashoutLocked;
+}
+function renderMines(game, balance) {
+  minesGame = game;
+  clearTimeout(minesExpiryTimer);
+  if (game?.state === 'playing' && game.expiresAtMs) {
+    const delay = Math.max(1500, game.expiresAtMs - Date.now() + 200);
+    minesExpiryTimer = setTimeout(() => refreshMinesStatus().catch(() => {}), delay);
+  }
+  if (balance != null) setBalance(balance); renderMinesBoard(game); setText('minesSafe', game ? `${game.safeOpened}/${25 - game.mineCount}` : '0'); setText('minesMulti', `x${Number(game?.multiplier || 1).toFixed(2)}`); setText('minesCash', game?.cashoutLocked ? 'Locked' : `${fmt(game?.cashoutEstimate || 0)} ${coin()}`); updateMinesButtons(); }
+async function startMines() { const btn = $('minesStartBtn'); setBusy(btn, true, 'STARTING...'); try { const data = await api('/api/mini/mines/start', { bet: $('minesBet')?.value }); renderMines(data.game, data.balance); AudioFX.sfx('bet'); setClass('minesResult','result muted'); setText('minesResult', `Safe ${data.game.minCashoutSafe} ခုဖွင့်ပြီးမှ Cash Out လုပ်နိုင်ပါတယ်။`); } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } finally { setBusy(btn, false); updateMinesButtons(); } }
+async function openMine(index) { try { const data = await api('/api/mini/mines/open', { index }); renderMines(data.game, data.balance); if (data.result === 'lost') { setClass('minesResult','result lose'); setText('minesResult', '💥 BOOM! Mine ထိသွားပါပြီ။'); AudioFX.sfx('mineBoom'); refreshAllVisibleHistory(); } else { setClass('minesResult','result win'); setText('minesResult', '💎 Safe! ဆက်ဖွင့်မလား Cash Out လုပ်မလား ရွေးပါ။'); AudioFX.sfx('mineGem'); } } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); if (err.payload?.error === 'NO_ACTIVE_MINES') refreshMinesStatus().catch(() => {}); } }
+async function cashoutMines() { const btn = $('minesCashoutBtn'); setBusy(btn, true, 'CASHING...'); try { const data = await api('/api/mini/mines/cashout'); renderMines(data.game, data.balance); setClass('minesResult','result win'); setHTML('minesResult', `✅ Cash Out Success: <b>${fmt(data.payout)} ${coin()}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } finally { setBusy(btn, false); updateMinesButtons(); } }
 
 function bindEvents() {
   document.querySelectorAll('[data-open]').forEach((btn) => btn.addEventListener('click', () => openPanel(btn.dataset.open)));
@@ -948,7 +1022,7 @@ function bindEvents() {
   document.querySelectorAll('[data-bj-bet]').forEach((b) => b.addEventListener('click', () => $('bjBet').value = b.dataset.bjBet));
   document.querySelectorAll('[data-shan-bet]').forEach((b) => b.addEventListener('click', () => $('shanBet').value = b.dataset.shanBet));
   document.querySelectorAll('[data-plinko-bet]').forEach((b) => b.addEventListener('click', () => $('plinkoBet').value = b.dataset.plinkoBet));
-  document.querySelectorAll('[data-wheel-bet]').forEach((b) => b.addEventListener('click', () => $('wheelBet').value = b.datasetWheelBet || b.dataset.wheelBet));
+  document.querySelectorAll('[data-wheel-bet]').forEach((b) => b.addEventListener('click', () => $('wheelBet').value = b.dataset.wheelBet));
   document.querySelectorAll('[data-mines-bet]').forEach((b) => b.addEventListener('click', () => $('minesBet').value = b.dataset.minesBet));
   $('minesBoard')?.addEventListener('click', (e) => { const btn = e.target.closest('[data-mine-index]'); if (btn && !btn.disabled) openMine(Number(btn.dataset.mineIndex)); });
 }
@@ -960,14 +1034,17 @@ async function init() {
   bindEvents();
   await loadConfig();
   buildWheel();
+  if (!initData) return;
   try { await loadMe(); } catch (_) {}
+  if (sessionError) return;
   try { await loadWheelDailyStatus(); } catch (_) {}
-  try { const status = await api('/api/mini/mines/status'); renderMines(status.game, status.balance); } catch (_) {}
+  try { await refreshMinesStatus(); } catch (_) {}
+  if (sessionError) return;
   startPolling();
   const startGame = startTarget.game;
   if (startGame === 'blackjack') openPanel('blackjack');
-  if (startGame === 'shan') { openPanel('shan'); if (currentShanRoomId) { loadShanStatus().catch(() => null); startShanPolling(); } }
+  if (startGame === 'shan') openPanel('shan');
 }
 
 
-init().catch((err) => { setHTML('notTelegram', escapeHtml(err.message || err)); $('notTelegram')?.classList.remove('hidden'); });
+const appReady = init().catch((err) => { setHTML('notTelegram', escapeHtml(err.message || err)); $('notTelegram')?.classList.remove('hidden'); });

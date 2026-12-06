@@ -24,14 +24,14 @@
       </div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="side-item active" data-open="home"><span>⌂</span>Home</button>
-        <button class="side-item" data-open="crash"><span>🚀</span>Games</button>
+        <button class="side-item" data-nav="games"><span>🚀</span>Games</button>
         <button class="side-item" data-open="crash"><span>●</span>Live</button>
-        <button class="side-item" data-open="wheel"><span>♕</span>Tournament</button>
-        <button class="side-item" data-open="wheel"><span>✦</span>Leaderboard</button>
+        <button class="side-item" disabled title="Available in the BIKA bot"><span>♕</span>Tournament</button>
+        <button class="side-item" disabled title="Available in the BIKA bot"><span>✦</span>Leaderboard</button>
         <button class="side-item" data-nav="wallet"><span>◈</span>Wallet</button>
         <button class="side-item" data-nav="history"><span>◷</span>History</button>
         <button class="side-item" data-nav="profile"><span>♙</span>Profile</button>
-        <button class="side-item" data-open="slot"><span>✧</span>VIP Club</button>
+        <button class="side-item" disabled title="Available in the BIKA bot"><span>✧</span>VIP Club</button>
         <button class="side-item" data-nav="referral"><span>↗</span>Referral</button>
         <button class="side-item" data-nav="settings"><span>⚙</span>Settings</button>
       </nav>
@@ -40,18 +40,17 @@
 
     <section class="content-shell">
       <header class="topbar">
-        <div class="mobile-menu">☰</div>
-        <div class="search-box"><span>⌕</span><input aria-label="Search" placeholder="Search games, players, or events..."></div>
+        <button class="mobile-menu" data-nav="games" aria-label="Open game library">☰</button>
+        <div class="search-box"><span>⌕</span><input aria-label="Search games" id="gameSearch" type="search" placeholder="Search games..."></div>
         <div class="top-actions">
           <div class="online-pill"><i></i><b id="onlineCountText">—</b><span>Online</span></div>
-          <button class="icon-btn" aria-label="Notifications">♢</button>
           <div class="player-pill">
             <div id="avatarText" class="avatar">B</div>
             <div><b id="playerNameText">Loading...</b><small id="playerTier">PLAYER</small></div>
           </div>
           <div class="wallet-pill"><span>Balance</span><b id="stickyBalanceText">—</b></div>
-          <button class="deposit-btn" data-open="home">Deposit</button>
-          <button class="telegram-btn" aria-label="Telegram">✈</button>
+          <button class="deposit-btn" data-nav="wallet">Wallet</button>
+          <button class="telegram-btn" data-nav="telegram" aria-label="Open Telegram bot">✈</button>
         </div>
       </header>
 
@@ -64,7 +63,7 @@
               <p class="kicker">BIKA PREMIUM GAME ARENA</p>
               <h1>PLAY. WIN. <span>UPGRADE.</span></h1>
               <p>Premium games, live rounds, real account balance and Telegram-native gameplay — all in one BIKA arena.</p>
-              <div class="hero-actions"><button class="primary-cta" data-open="crash">PLAY NOW <b>→</b></button><button class="ghost-cta" data-open="home">Explore Games</button></div>
+              <div class="hero-actions"><button class="primary-cta" data-open="crash">PLAY NOW <b>→</b></button><button class="ghost-cta" data-nav="games">Explore Games</button></div>
               <div class="hero-tags"><span>✦ Live Rounds</span><span>✦ BIKA Wallet</span><span>● Telegram Mini App</span></div>
             </div>
             <div class="hero-orb">
@@ -85,7 +84,7 @@
           </aside>
 
           <section class="games-section">
-            <div class="section-head"><div><span class="section-icon">🔥</span><div><p class="kicker">BIKA LIBRARY</p><h2>Popular Games</h2></div></div><button data-open="crash">View All Games →</button></div>
+            <div class="section-head"><div><span class="section-icon">🔥</span><div><p class="kicker">BIKA LIBRARY</p><h2>Popular Games</h2></div></div><button data-nav="games">View All Games →</button></div>
             <div class="game-carousel" id="gameLibrary">
               <button class="game-tile rocket-card" data-open="crash"><div class="game-art rocket-art"><span class="tile-badge live">● LIVE</span><div class="art-emoji">🚀</div></div><h3>Rocket Crash</h3><small id="homeRocketPlayers">Live players —</small><strong>PLAY NOW</strong></button>
               <button class="game-tile slot-home-card" data-open="slot"><div class="game-art slot-art"><span class="tile-badge hot">HOT</span><div class="art-emoji">🎰</div></div><h3>Premium Slot</h3><small>Open game to play</small><strong>PLAY NOW</strong></button>
@@ -95,10 +94,11 @@
               <button class="game-tile wheel-home-card" data-open="wheel"><div class="game-art wheel-art"><span class="tile-badge daily">DAILY</span><div class="art-emoji">🎡</div></div><h3>Lucky Wheel</h3><small id="homeWheelStatus">Daily status —</small><strong>PLAY NOW</strong></button>
               <button class="game-tile mines-home-card" data-open="mines"><div class="game-art mines-art"><span class="tile-badge new">NEW</span><div class="art-emoji">💣</div></div><h3>Mines</h3><small>Risk & reward</small><strong>PLAY NOW</strong></button>
             </div>
+            <p id="noGameMatches" class="hidden" role="status">No matching games.</p>
           </section>
 
           <aside class="widget ranking-widget">
-            <div class="widget-head"><div><p class="kicker">YOUR ACTIVITY</p><h3>Recent Results</h3></div><button data-open="home">•••</button></div>
+            <div class="widget-head"><div><p class="kicker">YOUR ACTIVITY</p><h3>Recent Results</h3></div><button data-nav="history" aria-label="Open game history">•••</button></div>
             <div class="rank-tabs"><span class="active">Recent</span><span>Games</span><span>—</span></div>
             <div class="rank-list" id="homeRecentResults">
               <div><b>—</b><i>◷</i><span>Loading history…</span><strong>—</strong></div>
@@ -107,7 +107,7 @@
 
           <section class="lower-grid">
             <div class="widget activity-widget"><div class="section-head compact"><div><p class="kicker">ACCOUNT</p><h3>Recent Activity</h3></div><span class="status-chip">SYNCED</span></div><div id="homeActivityList"><div class="activity-row"><i>◷</i><span><b>Loading…</b><small>Recent game activity</small></span><strong>—</strong><em>—</em></div></div></div>
-            <div class="widget wallet-widget"><div class="section-head compact"><div><p class="kicker">MY WALLET</p><h3>Quick Access</h3></div><button class="mini-action" data-open="home">Open Wallet</button></div><div class="balance-row"><span>Available Balance</span><strong id="balanceText">—</strong></div><div class="wallet-actions"><button data-open="home">Wallet</button><button data-open="home">Transfer</button><button data-open="home">History</button></div></div>
+            <div class="widget wallet-widget"><div class="section-head compact"><div><p class="kicker">MY WALLET</p><h3>Quick Access</h3></div><button class="mini-action" data-nav="wallet">Open Wallet</button></div><div class="balance-row"><span>Available Balance</span><strong id="balanceText">—</strong></div><div class="wallet-actions"><button data-nav="wallet">Wallet</button><button data-nav="transfer">Transfer</button><button data-nav="history">History</button></div></div>
           </section>        </div>
       </section>
 
@@ -120,7 +120,7 @@
             <small>Ride the rocket. Cash out before it crashes.</small>
           </div>
           <span class="status-chip rocket-live-chip"><i></i> LIVE</span>
-          <div class="rocket-head-actions"><button type="button" class="rocket-icon-btn" aria-label="Online players">◉ <span id="onlineCountText">—</span></button><button type="button" class="rocket-icon-btn" aria-label="Refresh round" data-refresh-history="rocket">↻</button></div>
+          <div class="rocket-head-actions"><span class="rocket-icon-btn" aria-label="Online players">◉ <span id="rocketOnlineCount">—</span></span><button type="button" class="rocket-icon-btn" aria-label="Refresh round" data-refresh-history="rocket">↻</button></div>
         </div>
 
         <div class="rocket-workspace">
@@ -196,8 +196,8 @@
                 <button id="crashStartBtn" class="rocket-bet-now primary-btn">BET NOW</button>
                 <button id="cashoutBtn" class="rocket-cashout" disabled><span>CASH OUT</span><b>NOW</b></button>
               </div>
-              <div class="rocket-auto-row"><span>Auto Cashout</span><b>2.00x</b><button type="button">›</button></div>
-              <div class="quick-bets rocket-quick-bets"><button data-crash-bet="10000">10K</button><button data-crash-bet="50000">50K</button><button data-crash-bet="100000">100K</button><button data-crash-bet="500000">500K</button><button data-crash-bet="1000000">1M</button></div>
+              <div class="rocket-auto-row"><span>Cashout mode</span><b>Manual</b></div>
+              <div class="quick-bets rocket-quick-bets"><button data-crash-bet="50">50</button><button data-crash-bet="100">100</button><button data-crash-bet="500">500</button><button data-crash-bet="1000">1K</button><button data-crash-bet="10000">10K</button></div>
             </div>
             <div id="crashResult" class="result muted rocket-result">Auto round လည်နေပါတယ်။ Bet time အတွင်းဝင်ပါ။</div>
           </main>
@@ -298,7 +298,7 @@
       </section>
 
       <nav class="nav-tabs" aria-label="Mobile navigation">
-        <button class="tab active" data-open="home">⌂ Home</button><button class="tab" data-open="crash">🎮 Games</button><button class="tab" data-open="home">◷ History</button><button class="tab" data-open="home">▱ Wallet</button><button class="tab" data-open="home">♙ Profile</button>
+        <button class="tab active" data-open="home" data-b="home">⌂ Home</button><button class="tab" data-nav="games" data-b="games">🎮 Games</button><button class="tab" data-nav="history" data-b="history">◷ History</button><button class="tab" data-nav="wallet" data-b="wallet">▱ Wallet</button><button class="tab" data-nav="profile" data-b="profile">♙ Profile</button>
       </nav>
 
       <div id="soundDock" class="sound-dock"><button id="soundToggleBtn" class="sound-toggle">🔇 Sound Off</button><div id="soundControls" class="sound-controls"><label>BGM <input id="musicVolume" type="range" min="0" max="100" value="32"></label><label>SFX <input id="sfxVolume" type="range" min="0" max="100" value="68"></label><span id="soundSceneText">Tap Sound On</span></div></div>
@@ -306,6 +306,7 @@
   </main>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/miniapp/app.js?v=20261007-v60"></script>
+  <script defer src="/miniapp/assets/wallet-history.js"></script>
+  <script src="/miniapp/app.js?v=20261206"></script>
 </body>
 </html>

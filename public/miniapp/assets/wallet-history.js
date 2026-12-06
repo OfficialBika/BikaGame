@@ -1,7 +1,7 @@
 (()=>{
   const tg=window.Telegram?.WebApp;
   const initData=tg?.initData||'';
-  const api=async(path,body={})=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:JSON.stringify(body)}),d=await r.json();if(!r.ok||d.ok===false)throw new Error(d.message||d.error||'Request failed');return d};
+  const api=async(path,body={})=>{if(!initData)throw new Error('Open from Telegram');const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:JSON.stringify(body)}),d=await r.json();if(!r.ok||d.ok===false)throw new Error(d.message||d.error||'Request failed');return d};
   const esc=v=>String(v??'').replace(/[&<>\"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[m]));
   function renderHistory(){
     const page=document.getElementById('bikaNavPage'),content=document.getElementById('bnpContent');
@@ -31,7 +31,6 @@
       if(host)addButton('transferPageHistory',host,'Open your transfer records');
     }
   }
-  const observer=new MutationObserver(install);
-  observer.observe(document.documentElement,{subtree:true,childList:true});
-  [0,100,300,600,1200,2000,3500].forEach(ms=>setTimeout(install,ms));
+  document.addEventListener('bika:page', install);
+  install();
 })();

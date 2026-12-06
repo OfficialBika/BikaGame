@@ -7,8 +7,6 @@ const { connectMongo, closeMongo } = require('./src/config/database');
 const { env, USE_WEBHOOK } = require('./src/config/env');
 const { ensureTreasury } = require('./src/services/treasuryService');
 const logger = require('./src/utils/logger');
-// Load the Rocket lifecycle adapter before Mini App routes destructure the service exports.
-require('./src/services/webCrashContinuousPatch');
 const registerMiniAppRoutes = require('./src/web/miniAppRoutes');
 const registerBackgroundMusicRoutes = require('./src/web/backgroundMusicRoutes');
 const registerWalletRoutes = require('./src/web/walletRoutes');
@@ -28,8 +26,31 @@ function registerRuntimeCommands(targetBot){const modulePath='./src/commands/adm
 async function restoreRuntimeServices(targetBot){const modulePath='./src/services/promoRtpService';if(!moduleExists(modulePath)){logger.warn('Promo RTP service not found; promo timer restore skipped');return;}const promoRtpService=require(modulePath);if(typeof promoRtpService.restorePromoTimers!=='function'){logger.warn('Promo RTP service does not export restorePromoTimers; promo timer restore skipped');return;}try{await promoRtpService.restorePromoTimers(targetBot);logger.info('Promo RTP timers restored');}catch(err){logger.error('Promo RTP timer restore failed',err);}}
 function createApp(){const app=express();app.disable('x-powered-by');app.use(express.json({limit:'2mb'}));app.use((req,res,next)=>{const origin=req.headers.origin;if(origin&&(origin===env.WEB_ORIGIN||origin.startsWith('http://localhost:')||origin.startsWith('http://127.0.0.1:'))){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');}res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, X-API-KEY, X-Telegram-Init-Data');if(req.method==='OPTIONS')return res.sendStatus(204);return next();});const miniAppPublicDir=path.join(__dirname,'public','miniapp');app.use('/miniapp/assets',express.static(miniAppPublicDir,{maxAge:0,etag:false,lastModified:false,setHeaders(res){res.setHeader('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');res.setHeader('Pragma','no-cache');res.setHeader('Expires','0');}}));registerMiniAppRoutes(app,{bot,publicDir:miniAppPublicDir});registerWalletRoutes(app,{bot});registerBackgroundMusicRoutes(app,{bot});app.use('/miniapp',express.static(miniAppPublicDir,{index:false,maxAge:0,etag:false,lastModified:false,setHeaders(res){res.setHeader('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');res.setHeader('Pragma','no-cache');res.setHeader('Expires','0');}}));app.get('/',(req,res)=>res.status(200).send('BIKA Bot OK'));app.get('/health',(req,res)=>res.status(isReady?200:503).json({ok:isReady,bot:getBotInfo()?.username||null,mode:USE_WEBHOOK?'webhook':'polling',uptime:process.uptime(),time:new Date().toISOString()}));return app;}
 function handleWebhookUpdate(update){setImmediate(()=>{bot.handleUpdate(update).catch((err)=>logger.error('Webhook update error',err));});}
-async function startTelegramBot(app){const webhookPath=env.WEBHOOK_SECRET?`/telegraf/${env.WEBHOOK_SECRET}`:null;const webhookUrl=USE_WEBHOOK&&webhookPath?`${String(env.PUBLIC_URL).replace(/\/+$/,'')}${webhookPath}`:null;if(USE_WEBHOOK&&webhookPath)app.post(webhookPath,(req,res)=>{res.sendStatus(200);handleWebhookUpdate(req.body);});try{await bot.telegram.deleteWebhook({drop_pending_updates:true});}catch(err){logger.warn(`deleteWebhook warning: ${err?.message||err}`);}if(USE_WEBHOOK&&webhookUrl){await bot.telegram.setWebhook(webhookUrl,{max_connections:Number(process.env.WEBHOOK_MAX_CONNECTIONS||40),drop_pending_updates:true,allowed_updates:[]});logger.info(`Webhook mode enabled: ${webhookUrl}`);}else{await bot.launch({dropPendingUpdates:true,allowedUpdates:[]});logger.info('Polling mode enabled');}}
+async function startTelegramBot(app) {
+  if (USE_WEBHOOK) {
+    const webhookPath = `/telegraf/${env.WEBHOOK_SECRET}`;
+    const webhookUrl = env.PUBLIC_URL.replace(/\/+$/, '') + webhookPath;
+    app.post(webhookPath, (req, res) => {
+      res.sendStatus(200);
+      handleWebhookUpdate(req.body);
+    });
+    await bot.telegram.setWebhook(webhookUrl, {
+      max_connections: Number(process.env.WEBHOOK_MAX_CONNECTIONS || 40),
+      drop_pending_updates: true,
+      allowed_updates: [],
+    });
+    isReady = true;
+    logger.info('Webhook mode enabled');
+    return;
+  }
+
+  // launch resolves when long polling stops. onLaunch runs after Telegram identifies the bot.
+  await bot.launch({ dropPendingUpdates: true, allowedUpdates: [] }, () => {
+    isReady = true;
+    logger.info('Polling mode enabled');
+  });
+}
 function listen(app){return new Promise((resolve,reject)=>{server=app.listen(env.PORT,()=>{logger.info(`Web server listening on ${env.PORT}`);resolve();});server.once('error',reject);});}
-async function main(){await connectMongo();await ensureTreasury();await initBotInfo();loadAllModules(bot);const twoDService = require('./src/services/twoDService');await twoDService.init(bot);const auctionService = require('./src/services/auctionService');auctionService.register(bot);await auctionService.init(bot);registerRuntimeCommands(bot);const app=createApp();await listen(app);await startTelegramBot(app);await restoreRuntimeServices(bot);isReady=true;logger.info(`Bot username: @${getBotInfo()?.username||'unknown'}`);logger.info(`Owner ID: ${env.OWNER_ID}`);}
+async function main(){await connectMongo();await ensureTreasury();await initBotInfo();loadAllModules(bot);const twoDService = require('./src/services/twoDService');await twoDService.init(bot);const auctionService = require('./src/services/auctionService');auctionService.register(bot);await auctionService.init(bot);registerRuntimeCommands(bot);const app=createApp();await listen(app);await restoreRuntimeServices(bot);logger.info(`Bot username: @${getBotInfo()?.username||'unknown'}`);logger.info(`Owner ID: ${env.OWNER_ID}`);await startTelegramBot(app);}
 async function shutdown(signal){logger.info(`Shutdown: ${signal}`);isReady=false;try{if(server)await new Promise((resolve)=>server.close(resolve));}catch(err){logger.warn(`HTTP server close warning: ${err?.message||err}`);}try{await bot.stop(signal);}catch(err){logger.warn(`Bot stop warning: ${err?.message||err}`);}try{await closeMongo();}catch(err){logger.warn(`Mongo close warning: ${err?.message||err}`);}process.exit(0);}
 process.once('SIGINT',()=>shutdown('SIGINT'));process.once('SIGTERM',()=>shutdown('SIGTERM'));process.on('unhandledRejection',(reason)=>logger.error('UnhandledRejection',reason));process.on('uncaughtException',(err)=>logger.error('UncaughtException',err));main().catch((err)=>{logger.error('BOOT ERROR',err);process.exit(1);});

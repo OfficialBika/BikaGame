@@ -25,17 +25,8 @@ jobs:
       - name: Run project syntax check
         run: npm run check
 
-      - name: Run Mines multiplier table tests
-        run: node --test src/games/minesMultiplier.test.js
-
-      - name: Run Mines RTP control tests
-        run: node --test src/games/minesRtp.test.js
-
-      - name: Check public JavaScript syntax
-        shell: bash
-        run: |
-          set -euo pipefail
-          find public -type f \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+      - name: Run game and Mini App regression tests
+        run: npm test
 
       - name: Smoke-test pure game engines
         run: |
