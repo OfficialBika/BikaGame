@@ -5,6 +5,7 @@ const game = require('../../services/gameService');
 const { getUser } = require('../../services/economyService');
 const { replyHTML, editByIds } = require('../../utils/telegram');
 const { fmt } = require('../../utils/format');
+const { localizeForUser } = require('../../services/i18nService');
 const { isGroupChat, mentionHtml } = require('../../utils/helpers');
 
 const SHAN_CHALLENGE_TIMEOUT_MS = 60_000;
@@ -44,7 +45,7 @@ module.exports = (bot) => {
     const options = replyOptions(ctx);
 
     if (!isGroupChat(ctx)) {
-      return replyHTML(ctx, 'ℹ️ group ထဲမှာပဲ သုံးနိုင်ပါတယ်။', options);
+      return replyHTML(ctx, 'ℹ️ This command is only available in groups.', options);
     }
 
     const bet = Number(ctx.match?.[2]);
@@ -61,17 +62,17 @@ module.exports = (bot) => {
     }
 
     if (!target?.id || target.is_bot || target.id === ctx.from.id) {
-      return replyHTML(ctx, '⚠️ Reply ထောက်ထားတဲ့ user ကိုသာ challenge လုပ်ပါ။', options);
+      return replyHTML(ctx, '⚠️ Reply to a user to challenge them.', options);
     }
 
     if (!game.canOpenShan()) {
-      return replyHTML(ctx, '⛔ Shan challenge များနေပါတယ်။', options);
+      return replyHTML(ctx, '⛔ Too many Shan challenges are active. Please wait.', options);
     }
 
     const user = await getUser(ctx.from.id);
 
     if (Number(user?.balance || 0) < bet) {
-      return replyHTML(ctx, '❌ Balance မလုံလောက်ပါ။', options);
+      return replyHTML(ctx, '❌ Insufficient balance.', options);
     }
 
     const sent = await replyHTML(ctx, challengeText(ctx, target, bet), {
@@ -80,14 +81,14 @@ module.exports = (bot) => {
         inline_keyboard: [
           [
             {
-              text: '✅ Accept Shan Duel',
+              text: await localizeForUser(ctx.from.id, '✅ Accept Shan Duel'),
               callback_data: 'SHAN:TEMP',
               style: 'success',
             },
           ],
           [
             {
-              text: '❌ Cancel',
+              text: await localizeForUser(ctx.from.id, '❌ Cancel'),
               callback_data: 'SHAN:TEMP_CANCEL',
               style: 'danger',
             },
@@ -105,14 +106,14 @@ module.exports = (bot) => {
       inline_keyboard: [
         [
           {
-            text: '✅ Accept Shan Duel',
+            text: await localizeForUser(ctx.from.id, '✅ Accept Shan Duel'),
             callback_data: `SHAN:ACCEPT:${id}`,
             style: 'success',
           },
         ],
         [
           {
-            text: '❌ Cancel',
+            text: await localizeForUser(ctx.from.id, '❌ Cancel'),
             callback_data: `SHAN:CANCEL:${id}`,
             style: 'danger',
           },
@@ -143,7 +144,7 @@ module.exports = (bot) => {
       game.delShan(id);
 
       try {
-        await editByIds(bot, active.chatId, active.msgId, expiredText(active));
+        await editByIds(bot, active.chatId, active.msgId, expiredText(active), {}, active.challengerId);
       } catch (_) {}
     }, SHAN_CHALLENGE_TIMEOUT_MS);
 

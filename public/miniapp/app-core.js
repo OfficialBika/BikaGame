@@ -9,7 +9,7 @@ let rocketVisual = null;
 let rocketVisualReady = null;
 let slotSpinTimer = null;
 let wheelRotation = 0;
-let wheelSpinning = false;
+let minesActionBusy = false;
 const urlParams = new URLSearchParams(window.location.search);
 function getStartParam() {
   return String(
@@ -23,20 +23,12 @@ function parseStartTarget() {
   const start = getStartParam();
   const queryGame = urlParams.get('game') || '';
   const queryRoom = urlParams.get('room') || '';
-  if (/^wbj_/i.test(start)) return { game: 'blackjack', room: start.replace(/^wbj_/i, '') };
-  if (/^(blackjack|webbj|bj)$/i.test(start)) return { game: 'blackjack', room: queryRoom };
-  if (/^wshan_/i.test(start)) return { game: 'shan', room: start.replace(/^wshan_/i, '') };
-  if (/^(shan|wshan|skm)$/i.test(start)) return { game: 'shan', room: queryRoom };
   return { game: queryGame, room: queryRoom };
 }
 const startTarget = parseStartTarget();
-let currentBjRoomId = startTarget.game === 'blackjack' ? (startTarget.room || '') : '';
-let currentShanRoomId = startTarget.game === 'shan' ? (startTarget.room || '') : '';
-let bjPollTimer = null;
-let shanPollTimer = null;
 
 const SLOT_SYMBOLS = ['🍒', '🍋', '🍉', '🔔', '⭐', 'BAR', '7️⃣'];
-const PANEL_TO_GAME = { crash: 'rocket', slot: 'slot', blackjack: 'blackjack', shan: 'shan', plinko: 'plinko', wheel: 'wheel', mines: 'mines' };
+const PANEL_TO_GAME = { crash: 'rocket', slot: 'slot', plinko: 'plinko', wheel: 'wheel', mines: 'mines' };
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 const coin = () => config?.coin || '$';
@@ -47,9 +39,9 @@ const AudioFX = (() => {
   const KEY_ON = 'bika_audio_enabled_v13';
   const KEY_MUSIC = 'bika_audio_music_v13';
   const KEY_SFX = 'bika_audio_sfx_v13';
-  const sceneNames = { home:'Lobby Ambience', crash:'Rocket Engine', slot:'Slot Neon', blackjack:'Blackjack Table', shan:'Shan Cards', plinko:'Plinko Bounce', wheel:'Lucky Wheel', mines:'Mines Tension' };
+  const sceneNames = { home:'Lobby Ambience', crash:'Rocket Engine', slot:'Slot Neon', plinko:'Plinko Bounce', wheel:'Lucky Wheel', mines:'Mines Tension' };
   const scales = {
-    home:[196,246.94,293.66,392], crash:[110,146.83,220,293.66], slot:[261.63,329.63,392,523.25], blackjack:[174.61,220,261.63,329.63], shan:[196,233.08,293.66,349.23], plinko:[293.66,369.99,440,587.33], wheel:[261.63,329.63,392,493.88], mines:[82.41,110,164.81,220]
+    home:[196,246.94,293.66,392], crash:[110,146.83,220,293.66], slot:[261.63,329.63,392,523.25], plinko:[293.66,369.99,440,587.33], wheel:[261.63,329.63,392,493.88], mines:[82.41,110,164.81,220]
   };
   let ctx = null, master = null, musicGain = null, sfxGain = null, musicTimer = null, enabled = localStorage.getItem(KEY_ON) === '1', scene = 'home', step = 0;
   let musicVolume = Number(localStorage.getItem(KEY_MUSIC) || 32) / 100;
@@ -166,8 +158,8 @@ const AudioFX = (() => {
 })();
 
 
-function setText(id, value) { const el = $(id); if (el) el.textContent = value; return el; }
-function setHTML(id, value) { const el = $(id); if (el) el.innerHTML = value; return el; }
+function setText(id, value) { const el = $(id); if (el) el.textContent = window.bikaTranslateText ? window.bikaTranslateText(value) : value; return el; }
+function setHTML(id, value) { const el = $(id); if (el) el.innerHTML = window.bikaTranslateText ? window.bikaTranslateText(value) : value; return el; }
 function setClass(id, value) { const el = $(id); if (el) el.className = value; return el; }
 function setBusy(btn, busy, label) {
   if (!btn) return;
@@ -182,7 +174,12 @@ function setBusy(btn, busy, label) {
   }
   btn.disabled = busy;
 }
-function setBalance(value) { const text = `${fmt(value)} ${coin()}`; setText('balanceText', text); setText('stickyBalanceText', text); }
+function setBalance(value) {
+  if (value == null || !Number.isFinite(Number(value))) return;
+  const text = `${fmt(Number(value))} ${coin()}`;
+  setText('balanceText', text);
+  setText('stickyBalanceText', text);
+}
 function displayName(user = {}) { return [user.firstName || user.first_name, user.lastName || user.last_name].filter(Boolean).join(' ').trim() || user.username || 'Bika Player'; }
 function setPlayer(user = {}) { const name = displayName(user); setText('playerNameText', name); setText('avatarText', name.slice(0, 2).toUpperCase()); }
 function escapeHtml(v) { return String(v ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'); }
@@ -197,8 +194,7 @@ async function api(path, body = {}) {
     setText('notTelegram', sessionError);
     $('notTelegram')?.classList.remove('hidden');
     clearInterval(pollTimer);
-    clearInterval(bjPollTimer);
-    clearInterval(shanPollTimer);
+    clearTimeout(minesExpiryTimer);
     cancelAnimationFrame(rafTimer);
   }
   if (!res.ok || data.ok === false) { const err = new Error(data.message || data.error || 'Request failed'); err.payload = data; throw err; }
@@ -207,10 +203,13 @@ async function api(path, body = {}) {
 
 async function loadConfig() {
   const res = await fetch('/api/mini/config', { cache: 'no-store' });
-  if (!res.ok) throw new Error('Unable to load game settings. Please reopen the Mini App.');
-  config = await res.json();
+  if (!res.ok) throw new Error(`Game setup failed (HTTP ${res.status})`);
+  config = await res.json().catch(() => null);
+  if (!config?.slot || !config?.crash || !config?.plinko || !config?.wheel || !config?.mines) {
+    throw new Error('Game setup returned incomplete configuration');
+  }
   setText('slotRange', `${fmt(config.slot.minBet)} - ${fmt(config.slot.maxBet)} ${coin()}`);
-  [['crashBet', config.crash.minBet], ['slotBet', config.slot.minBet], ['bjBet', config.blackjack?.minBet || 50], ['shanBet', config.shan?.minBet || 50], ['shanBankerStakeInput', config.shan?.minBankerStake || 1000], ['plinkoBet', config.plinko.minBet], ['wheelBet', config.wheel.minBet], ['minesBet', config.mines.minBet]].forEach(([id, value]) => { const el = $(id); if (el) el.value = value; });
+  [['crashBet', config.crash.minBet], ['slotBet', config.slot.minBet], ['plinkoBet', config.plinko.minBet], ['wheelBet', config.wheel.minBet], ['minesBet', config.mines.minBet]].forEach(([id, value]) => { const el = $(id); if (el) el.value = value; });
   const crashBet = $('crashBet');
   if (crashBet) { crashBet.min = config.crash.minBet; crashBet.max = config.crash.maxBet; }
   document.querySelectorAll('[data-crash-bet]').forEach(button => {
@@ -224,8 +223,9 @@ async function loadConfig() {
 
 async function loadMe() {
   const data = await api('/api/mini/me');
+  if (data.user?.language) window.bikaSetLocale?.(data.user.language);
   setPlayer(data.user || {});
-  setBalance(data.user?.balance || 0);
+  setBalance(data.user?.balance);
 }
 
 function openPanel(id) {
@@ -239,11 +239,9 @@ function openPanel(id) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
   const game = PANEL_TO_GAME[id];
   if (id === 'home') document.dispatchEvent(new Event('bika:home'));
-  if (game) loadHistory(game).catch(() => null);
-  if (id === 'mines' && initData) refreshMinesStatus().catch(() => {});
-  if (id === 'wheel' && initData) loadWheelDailyStatus().catch(() => null);
-  if (id === 'blackjack' && initData) startBjPolling();
-  if (id === 'shan') { if (initData && currentShanRoomId) { loadShanStatus().catch(() => null); startShanPolling(); } }
+  if (game && !sessionError) loadHistory(game).catch(() => null);
+  if (id === 'mines' && !sessionError) refreshMinesStatus().catch(() => {});
+  if (id === 'wheel' && !sessionError) loadWheelDailyStatus().catch(() => null);
 }
 
 
@@ -394,7 +392,7 @@ function renderRocket(status) {
   liveRound = { ...round, serverNowMs: status.serverNowMs, receivedAtMs: Date.now() };
   setText('onlineCountText', status.onlineCount ?? '—');
   setText('rocketOnlineCount', status.onlineCount ?? '—');
-  if (status.balance != null) setBalance(status.balance);
+  setBalance(status.balance);
   setText('roundTitle', `#${round.no || '—'} / 100`);
   setText('phaseChip', String(round.state || 'idle').toUpperCase());
   setText('playerCount', fmt(round.playerCount || 0));
@@ -454,16 +452,34 @@ let crashPollPending = false;
 async function pollCrash() {
   if (crashPollPending || sessionError) return;
   crashPollPending = true;
-  try { renderRocket(await api('/api/mini/crash/status')); }
-  catch (err) { setText('crashState', err.message); }
-  finally { crashPollPending = false; }
+  try {
+    renderRocket(await api('/api/mini/crash/status'));
+    if (!sessionError) $('notTelegram')?.classList.add('hidden');
+  } catch (err) {
+    setText('crashState', err.message);
+    if (!liveRound) {
+      setText('notTelegram', sessionError || 'Game connection failed: ' + err.message);
+      $('notTelegram')?.classList.remove('hidden');
+    }
+  } finally { crashPollPending = false; }
 }
 
 function startRocketRaf() { if (rafTimer) cancelAnimationFrame(rafTimer); const tick = () => { updateRocketFrame(); rafTimer = requestAnimationFrame(tick); }; tick(); }
-function startPolling() { if (pollTimer) clearInterval(pollTimer); pollCrash(); pollTimer = setInterval(pollCrash, 850); startRocketRaf(); }
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollCrash();
+  pollTimer = setInterval(pollCrash, 850);
+  startRocketRaf();
+  // Progressive enhancement: keep the current SVG art if WebGL/Pixi fails.
+  ensureRocketVisual().then((instance) => {
+    if (!instance) return;
+    $('rocketScene')?.classList.add('pixi-ready');
+    if (liveRound) syncRocketVisual(liveRound);
+  }).catch(() => null);
+}
 
-async function placeCrashBet() { const btn = $('crashStartBtn'); setBusy(btn, true, 'Joining...'); try { renderRocket(await api('/api/mini/crash/bet', { bet: $('crashBet')?.value })); AudioFX.sfx('bet'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = liveRound?.state !== 'betting' || !!liveRound?.me?.inRound; } }
-async function cashoutCrash() { const btn = $('cashoutBtn'); setBusy(btn, true, 'Cash Out...'); try { const data = await api('/api/mini/crash/cashout'); setBalance(data.balance); renderRocket(data); setHTML('crashResult', `🎉 Cash Out: <b>${fmt(data.payout)} ${coin()}</b> at <b>x${Number(data.effectiveMultiplier || 0).toFixed(2)}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = liveRound?.state !== 'running' || !liveRound?.me?.canCashout; } }
+async function placeCrashBet() { const btn = $('crashStartBtn'); setBusy(btn, true, 'Joining...'); try { renderRocket(await api('/api/mini/crash/bet', { bet: $('crashBet')?.value })); AudioFX.sfx('bet'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = !(liveRound?.state === 'betting') || !!liveRound?.me?.inRound; } }
+async function cashoutCrash() { const btn = $('cashoutBtn'); setBusy(btn, true, 'Cash Out...'); try { const data = await api('/api/mini/crash/cashout'); setBalance(data.balance); renderRocket(data); setHTML('crashResult', `🎉 Cash Out: <b>${fmt(data.payout)} ${coin()}</b> at <b>x${Number(data.effectiveMultiplier || 0).toFixed(2)}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = !(liveRound?.state === 'running' && liveRound?.me?.canCashout); } }
 
 function setSlotReels(reels = ['?', '?', '?']) { ['slotReelA','slotReelB','slotReelC'].forEach((id, i) => setText(id, String(reels[i] || '?') === '7' ? '7️⃣' : String(reels[i] || '?'))); }
 function startSlotAnimation() {
@@ -556,8 +572,39 @@ async function animatePlinkoPath(data) {
   if (board) board.classList.remove('dropping');
   await sleep(250);
 }
-async function dropPlinko() { const btn = $('plinkoBtn'); setBusy(btn, true, 'DROPPING...'); setClass('plinkoResult','result muted'); setText('plinkoResult','🟡 Ball တစ်ချက်ချင်းလှိမ့်ကျနေပါတယ်...'); renderPlinkoBuckets(); try { const data = await api('/api/mini/plinko/drop', { bet: $('plinkoBet')?.value }); await animatePlinkoPath(data); renderPlinkoBuckets(data.bucket.index); setBalance(data.balance); const won = Number(data.payout || 0) > Number(data.bet || 0); setClass('plinkoResult', `result ${won ? 'win' : Number(data.payout) > 0 ? '' : 'lose'}`); setHTML('plinkoResult', `Bucket: <b>${escapeHtml(data.bucket.label)}</b> • Payout: <b>${fmt(data.payout)} ${coin()}</b> • Net: <b>${fmt(data.net)} ${coin()}</b>`); AudioFX.sfx(won ? 'win' : Number(data.payout) > 0 ? 'cashout' : 'lose'); refreshAllVisibleHistory(); } catch (err) { setClass('plinkoResult','result lose'); setText('plinkoResult', err.message); AudioFX.sfx('error'); } finally { setBusy(btn, false); } }
+let plinkoActionBusy = false;
+async function dropPlinko() { if (plinkoActionBusy) return; plinkoActionBusy = true; const btn = $('plinkoBtn'); setBusy(btn, true, 'DROPPING...'); setClass('plinkoResult','result muted'); setText('plinkoResult','🟡 Ball တစ်ချက်ချင်းလှိမ့်ကျနေပါတယ်...'); renderPlinkoBuckets(); try { const data = await api('/api/mini/plinko/drop', { bet: $('plinkoBet')?.value }); await animatePlinkoPath(data); renderPlinkoBuckets(data.bucket.index); setBalance(data.balance); const won = Number(data.payout || 0) > Number(data.bet || 0); setClass('plinkoResult', `result ${won ? 'win' : Number(data.payout) > 0 ? '' : 'lose'}`); setHTML('plinkoResult', `Bucket: <b>${escapeHtml(data.bucket.label)}</b> • Payout: <b>${fmt(data.payout)} ${coin()}</b> • Net: <b>${fmt(data.net)} ${coin()}</b>`); AudioFX.sfx(won ? 'win' : Number(data.payout) > 0 ? 'cashout' : 'lose'); refreshAllVisibleHistory(); } catch (err) { setClass('plinkoResult','result lose'); setText('plinkoResult', err.message); AudioFX.sfx('error'); } finally { plinkoActionBusy = false; setBusy(btn, false); } }
 
+
+function renderMinesBoard(game) { const board = $('minesBoard'); if (!board) return; const tiles = game?.tiles || Array.from({length:25}, (_, i) => ({ index:i, label:'hidden' })); board.innerHTML = tiles.map((t) => { const cls = t.exploded ? 'boom' : t.label === 'mine' ? 'mine' : t.opened ? 'safe' : ''; const icon = t.exploded ? '💥' : t.label === 'mine' ? '💣' : t.opened ? '💎' : '?'; return `<button class="mine-tile ${cls}" data-mine-index="${t.index}" ${game?.state !== 'playing' || t.opened ? 'disabled' : ''}>${icon}</button>`; }).join(''); }
+
+let minesGame = null;
+let minesExpiryTimer;
+async function refreshMinesStatus() {
+  const previous = minesGame;
+  const status = await api('/api/mini/mines/status');
+  if (minesGame !== previous) return;
+  renderMines(status.game, status.balance);
+  if (previous?.state === 'playing' && !status.game) setText('minesResult', 'Round ended. You can start a new game.');
+}
+function updateMinesButtons() {
+  const playing = minesGame?.state === 'playing';
+  const start = $('minesStartBtn');
+  const cash = $('minesCashoutBtn');
+  if (start) start.disabled = start.dataset.busy === 'true' || playing;
+  if (cash) cash.disabled = cash.dataset.busy === 'true' || !playing || minesGame.cashoutLocked;
+}
+function renderMines(game, balance) {
+  minesGame = game;
+  clearTimeout(minesExpiryTimer);
+  if (game?.state === 'playing' && game.expiresAtMs) {
+    const delay = Math.max(1500, game.expiresAtMs - Date.now() + 200);
+    minesExpiryTimer = setTimeout(() => refreshMinesStatus().catch(() => {}), delay);
+  }
+  if (balance != null) setBalance(balance); renderMinesBoard(game); setText('minesSafe', game ? `${game.safeOpened}/${25 - game.mineCount}` : '0'); setText('minesMulti', `x${Number(game?.multiplier || 1).toFixed(2)}`); setText('minesCash', game?.cashoutLocked ? 'Locked' : `${fmt(game?.cashoutEstimate || 0)} ${coin()}`); updateMinesButtons(); }
+async function startMines() { if (minesActionBusy) return; minesActionBusy = true; const btn = $('minesStartBtn'); setBusy(btn, true, 'STARTING...'); try { const data = await api('/api/mini/mines/start', { bet: $('minesBet')?.value }); renderMines(data.game, data.balance); AudioFX.sfx('bet'); setClass('minesResult','result muted'); setText('minesResult', `Safe ${data.game.minCashoutSafe} ခုဖွင့်ပြီးမှ Cash Out လုပ်နိုင်ပါတယ်။`); } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } finally { minesActionBusy = false; setBusy(btn, false); updateMinesButtons(); } }
+async function openMine(index) { if (minesActionBusy) return; minesActionBusy = true; try { const data = await api('/api/mini/mines/open', { index }); renderMines(data.game, data.balance); if (data.result === 'lost') { setClass('minesResult','result lose'); setText('minesResult', '💥 BOOM! Mine ထိသွားပါပြီ။'); AudioFX.sfx('mineBoom'); refreshAllVisibleHistory(); } else { setClass('minesResult','result win'); setText('minesResult', '💎 Safe! ဆက်ဖွင့်မလား Cash Out လုပ်မလား ရွေးပါ။'); AudioFX.sfx('mineGem'); } } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); if (err.payload?.error === 'NO_ACTIVE_MINES') refreshMinesStatus().catch(() => {}); } finally { minesActionBusy = false; } }
+async function cashoutMines() { if (minesActionBusy) return; minesActionBusy = true; const btn = $('minesCashoutBtn'); setBusy(btn, true, 'CASHING...'); try { const data = await api('/api/mini/mines/cashout'); renderMines(data.game, data.balance); setClass('minesResult','result win'); setHTML('minesResult', `✅ Cash Out Success: <b>${fmt(data.payout)} ${coin()}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } finally { minesActionBusy = false; setBusy(btn, false); updateMinesButtons(); } }
 
 function normalizeDeg(value) { return ((Number(value || 0) % 360) + 360) % 360; }
 function wheelSegmentStopAngle(segmentIndex, jitter = 0) {
@@ -600,8 +647,7 @@ async function loadWheelDailyStatus() {
     const data = await api('/api/mini/wheel/daily-status');
     const btn = $('dailyWheelBtn');
     const info = $('dailyWheelInfo');
-    if (btn && btn.dataset.busy !== 'true') btn.disabled = !data.available;
-    if (btn && btn.dataset.busy !== 'true') btn.textContent = data.available ? 'FREE DAILY SPIN' : 'CLAIMED TODAY';
+    if (btn) { btn.dataset.available = data.available ? '1' : '0'; if (btn.dataset.busy !== 'true') { btn.disabled = !data.available; btn.textContent = data.available ? 'FREE DAILY SPIN' : 'CLAIMED TODAY'; } }
     if (info) {
       if (data.available) info.innerHTML = `1 free spin today • base reward <b>${fmt(data.baseReward)} ${coin()}</b>`;
       else info.innerHTML = `Claimed today: <b>${escapeHtml(data.last?.label || '—')}</b> • next reset tomorrow`;
@@ -621,20 +667,34 @@ function wheelFallbackBuild(segments) {
   const list = Array.isArray(segments) ? segments : [];
   const palette = ['#ff3f73','#ff5d3b','#ffd158','#58e64f','#15cfc7','#229be8','#5363ff','#9347ff','#d83bc6','#f24970'];
   const colors = list.map((s, i) => /^#[0-9a-f]{3,8}$/i.test(String(s.color || '')) ? s.color : palette[i % palette.length]);
+  const count = Math.max(1, colors.length);
+  const step = 360 / count;
   disk.classList.remove('wheel-3d-host');
   disk.classList.add('wheel-2d-fallback');
-  disk.style.setProperty('--fallback-count', String(Math.max(1, colors.length)));
-  disk.style.background = `conic-gradient(from 0deg,${colors.map((color, i) => `${color} ${i * (360 / colors.length)}deg ${(i + 1) * (360 / colors.length)}deg`).join(',')})`;
-  disk.innerHTML = '';
-  if (legend) legend.innerHTML = list.map((s) => `<span>${escapeHtml(s.label || '')}</span>`).join('');
+  disk.style.setProperty('--fallback-count', String(count));
+  disk.style.setProperty('background', `conic-gradient(from 0deg,${colors.map((color, i) => `${color} ${i * step}deg ${(i + 1) * step}deg`).join(',')})`, 'important');
+  disk.innerHTML = list.map((segment, i) => {
+    const angle = i * step + step / 2;
+    return `<span class="wheel-mark" style="--a:${angle}deg"><i>${escapeHtml(segment.label || '')}</i></span>`;
+  }).join('');
+  if (legend) legend.innerHTML = list.map((segment, i) => `<span class="legend-${i}" style="--c:${escapeHtml(colors[i])}">${escapeHtml(segment.label || '')}</span>`).join('');
 }
 
 async function loadWheel3D() {
   if (wheel3D) return wheel3D;
   if (wheel3DReady) return wheel3DReady;
-  wheel3DReady = import('/miniapp/wheel-three-v1.js?v=20261007-v53')
+  // Telegram Android WebViews vary widely in WebGL support. Use the fully
+  // rendered CSS wheel on phones so a failed/black WebGL canvas can never
+  // replace the usable wheel with an empty disk.
+  if (window.matchMedia?.('(max-width: 680px)').matches || window.innerWidth <= 680) {
+    wheelFallbackBuild(config?.wheel?.segments || []);
+    wheel3DReady = Promise.resolve(null);
+    return wheel3DReady;
+  }
+  wheel3DReady = import('/miniapp/wheel-three-v1.js?v=20261119-v54')
     .then((mod) => mod.createBikaWheel3D($('wheelDisk'), config?.wheel?.segments || []))
     .then((instance) => {
+      if (!instance) throw new Error('Three.js wheel did not initialize');
       wheel3D = instance;
       $('wheelDisk')?.classList.remove('wheel-2d-fallback');
       wheel3D.refresh(config?.wheel?.segments || []);
@@ -642,7 +702,7 @@ async function loadWheel3D() {
     })
     .catch((err) => {
       wheel3DReady = null;
-      console.warn('BIKA Three.js wheel unavailable; keeping visual fallback.', err);
+      console.warn('BIKA Three.js wheel unavailable; using CSS wheel.', err);
       wheelFallbackBuild(config?.wheel?.segments || []);
       return null;
     });
@@ -656,9 +716,10 @@ function buildWheel() {
   loadWheel3D().catch(() => null);
 }
 
+let wheelActionBusy = false;
 async function spinWheel() {
-  if (wheelSpinning) return;
-  wheelSpinning = true;
+  if (wheelActionBusy) return;
+  wheelActionBusy = true;
   const btn = $('wheelBtn');
   const centerBtn = $('wheelCenterBtn');
   setBusy(btn, true, 'SPINNING...');
@@ -685,15 +746,15 @@ async function spinWheel() {
     setText('wheelResult', err.message);
     tg?.HapticFeedback?.notificationOccurred?.('error');
   } finally {
+    wheelActionBusy = false;
     setBusy(btn, false);
-    wheelSpinning = false;
     if (centerBtn) { centerBtn.disabled = false; centerBtn.classList.remove('is-busy'); centerBtn.removeAttribute('aria-busy'); }
   }
 }
 
 async function spinDailyWheel() {
-  if (wheelSpinning) return;
-  wheelSpinning = true;
+  if (wheelActionBusy) return;
+  wheelActionBusy = true;
   const btn = $('dailyWheelBtn');
   setBusy(btn, true, 'CLAIMING...');
   let claimed = false;
@@ -720,312 +781,28 @@ async function spinDailyWheel() {
     tg?.HapticFeedback?.notificationOccurred?.('error');
   } finally {
     setBusy(btn, false);
-    wheelSpinning = false;
-    if (btn && claimed) { btn.disabled = true; btn.textContent = 'CLAIMED TODAY'; }
+    wheelActionBusy = false;
+    if (btn && claimed) { btn.dataset.available = '0'; btn.disabled = true; btn.textContent = 'CLAIMED TODAY'; }
     await loadWheelDailyStatus();
   }
 }
 
 
-function bjCardHtml(card) {
-  if (!card || card.hidden) return '<span class="bj-card back"><i>BIKA</i></span>';
-  const red = card.red ? ' red' : '';
-  return `<span class="bj-card${red}"><b>${escapeHtml(card.rank)}</b><em>${escapeHtml(card.suit)}</em></span>`;
-}
-function bjStatusText(status, result) {
-  if (result) return result === 'BLACKJACK' ? 'BLACKJACK' : result;
-  const map = { waiting: 'WAITING', playing: 'YOUR TURN', stand: 'STAND', bust: 'BUST', blackjack: 'BLACKJACK', settled: 'DONE' };
-  return map[status] || String(status || '—').toUpperCase();
-}
-function renderBjRoom(data = {}) {
-  const room = data.room;
-  if (data.balance != null) setBalance(data.balance);
-  if (!room) return;
-  currentBjRoomId = room.id || currentBjRoomId;
-  setText('bjTableTitle', room.title || 'Blackjack Table');
-  setText('bjRoomState', String(room.state || 'NO ROOM').toUpperCase());
-  setText('bjRoomCount', `${room.playerCount || 0}/${room.maxPlayers || 5}`);
-  const hint = room.state === 'lobby'
-    ? `Join time: ${room.joinSecondsLeft || 0}s • ${room.maxPlayers || 5} players max`
-    : room.state === 'playing'
-      ? `Action time: ${room.actionSecondsLeft || 0}s • Hit or Stand`
-      : room.state === 'finished'
-        ? 'Dealer compared all hands. Send .wbj for a new table.'
-        : 'Blackjack table status';
-  setText('bjRoomHint', hint);
-
-  const dealer = room.dealer || {};
-  setText('bjDealerTotal', dealer.reveal ? `Total ${dealer.total}` : 'Hidden');
-  const dealerCards = Array.isArray(dealer.cards) && dealer.cards.length ? dealer.cards : [{ hidden:true }, { hidden:true }];
-  setHTML('bjDealerCards', dealerCards.map(bjCardHtml).join(''));
-
-  const me = room.me;
-  setText('bjMyTotal', me ? `Total ${me.total ?? '—'} • ${bjStatusText(me.status, me.result)}` : 'Not joined');
-  setHTML('bjMyCards', me?.cards?.length ? me.cards.map(bjCardHtml).join('') : '<span class="bj-empty">Join table to receive private cards</span>');
-
-  const seats = $('bjSeats');
-  if (seats) {
-    const items = room.players || [];
-    seats.innerHTML = Array.from({ length: room.maxPlayers || 5 }, (_, i) => {
-      const p = items[i];
-      if (!p) return `<div class="bj-seat empty"><span>Seat ${i + 1}</span><b>OPEN</b></div>`;
-      const money = p.result ? `${Number(p.net || 0) >= 0 ? '+' : ''}${fmt(p.net)} ${coin()}` : `${fmt(p.bet)} ${coin()}`;
-      return `<div class="bj-seat ${p.me ? 'me' : ''}"><div class="seat-avatar">${escapeHtml(p.avatar || 'BJ')}</div><div><b>${escapeHtml(p.me ? p.name + ' • You' : p.name)}</b><span>${bjStatusText(p.status, p.result)} • ${money}</span></div><div class="seat-cards">${(p.cards || []).map(bjCardHtml).join('')}</div></div>`;
-    }).join('');
-  }
-
-  const joinBtn = $('bjJoinBtn');
-  if (joinBtn) joinBtn.disabled = !currentBjRoomId || room.state !== 'lobby' || !!me || Number(room.playerCount || 0) >= Number(room.maxPlayers || 5);
-  const canAct = room.state === 'playing' && me && me.status === 'playing';
-  const hitBtn = $('bjHitBtn'); const standBtn = $('bjStandBtn');
-  if (hitBtn) hitBtn.disabled = !canAct;
-  if (standBtn) standBtn.disabled = !canAct;
-
-  if (room.state === 'lobby') setHTML('bjResult', `🃏 Table opened. Up to <b>${room.maxPlayers || 5}</b> players can join. Cards are private.`);
-  else if (room.state === 'playing') setHTML('bjResult', me?.status === 'playing' ? '🔥 Your turn — choose HIT or STAND.' : '⏳ Waiting for players to finish their hands.');
-  else if (room.state === 'finished' && me) setHTML('bjResult', `Dealer Total: <b>${dealer.total}</b> • Result: <b>${bjStatusText(me.status, me.result)}</b> • Payout: <b>${fmt(me.payout)} ${coin()}</b> • Net: <b>${fmt(me.net)} ${coin()}</b>`);
-}
-async function loadBjStatus() {
-  if (!initData || !currentBjRoomId) {
-    setText('bjRoomState', 'NO ROOM');
-    setText('bjRoomHint', 'Send .wbj in group and open the Join Web Blackjack button.');
-    return;
-  }
-  try { renderBjRoom(await api('/api/mini/blackjack/status', { roomId: currentBjRoomId })); }
-  catch (err) { setClass('bjResult', 'result lose'); setText('bjResult', err.message); }
-}
-function startBjPolling() {
-  if (bjPollTimer) clearInterval(bjPollTimer);
-  loadBjStatus().catch(() => null);
-  bjPollTimer = setInterval(() => {
-    if (document.querySelector('.panel.active')?.id === 'blackjack') loadBjStatus().catch(() => null);
-  }, 1350);
-}
-async function joinBlackjack() {
-  const btn = $('bjJoinBtn');
-  if (!currentBjRoomId) { setClass('bjResult','result lose'); setText('bjResult','Group ထဲမှာ .wbj ပို့ပြီး join link ကနေဝင်ပါ။'); return; }
-  setBusy(btn, true, 'JOINING...');
-  try {
-    const data = await api('/api/mini/blackjack/join', { roomId: currentBjRoomId, bet: $('bjBet')?.value });
-    renderBjRoom(data); AudioFX.sfx('cardDeal'); loadHistory('blackjack').catch(() => null);
-    tg?.HapticFeedback?.notificationOccurred?.('success');
-  } catch (err) { setClass('bjResult','result lose'); setText('bjResult', err.message); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadBjStatus().catch(() => null); }
-}
-async function hitBlackjack() {
-  const btn = $('bjHitBtn'); setBusy(btn, true, 'HIT...');
-  try { const data = await api('/api/mini/blackjack/hit', { roomId: currentBjRoomId }); renderBjRoom(data); AudioFX.sfx('cardDeal'); if (data.room?.state === 'finished') { AudioFX.sfx('win'); loadHistory('blackjack').catch(() => null); } tg?.HapticFeedback?.impactOccurred?.('medium'); }
-  catch (err) { setClass('bjResult','result lose'); setText('bjResult', err.message); tg?.HapticFeedback?.notificationOccurred?.('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadBjStatus().catch(() => null); }
-}
-async function standBlackjack() {
-  const btn = $('bjStandBtn'); setBusy(btn, true, 'STAND...');
-  try { const data = await api('/api/mini/blackjack/stand', { roomId: currentBjRoomId }); renderBjRoom(data); AudioFX.sfx('cardDeal'); if (data.room?.state === 'finished') { AudioFX.sfx('win'); loadHistory('blackjack').catch(() => null); } tg?.HapticFeedback?.impactOccurred?.('light'); }
-  catch (err) { setClass('bjResult','result lose'); setText('bjResult', err.message); tg?.HapticFeedback?.notificationOccurred?.('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadBjStatus().catch(() => null); }
-}
-
-
-
-let lastShanState = '';
-let lastShanTinStep = 0;
-let lastShanActiveId = null;
-
-function shanCardHtml(card, delay = 0) {
-  if (!card || card.hidden) return `<span class="shan-card-face back" style="--deal-delay:${delay}ms">BIKA</span>`;
-  const red = card.red ? ' red' : '';
-  return `<span class="shan-card-face${red}" style="--deal-delay:${delay}ms"><b>${escapeHtml(card.rank)}</b><em>${escapeHtml(card.suit)}</em></span>`;
-}
-function shanInfoText(info) {
-  if (!info) return 'Hidden';
-  return `${escapeHtml(info.short || info.name || '?')} • ${Number(info.points || 0)} pts`;
-}
-function shanStateText(state) {
-  const map = { lobby:'BETTING', tin:'TIN CALL', playing:'PLAYER TURN', banker:'BANKER', finished:'SETTLED', expired:'EXPIRED', refunded:'REFUNDED' };
-  return map[state] || 'TABLE';
-}
-function shanStageMessage(room) {
-  if (!room) return 'No Table';
-  if (room.state === 'lobby') return `Waiting bets • ${room.joinSecondsLeft || 0}s`;
-  if (room.state === 'tin') return `TIN ${room.tinStep || 1} / 3`;
-  if (room.state === 'playing') {
-    const active = (room.players || []).find((p) => Number(p.userId) === Number(room.activeUserId));
-    return active ? `${active.me ? 'Your' : active.name + "'s"} turn • ${room.actionSecondsLeft || 0}s` : 'Player turns';
-  }
-  if (room.state === 'banker') return 'Banker reveal';
-  if (room.state === 'finished') return 'Round settled';
-  return shanStateText(room.state);
-}
-function resetShanCards() {
-  setHTML('shanBankerCards', '<span class="shan-card-face back">BIKA</span><span class="shan-card-face back">BIKA</span>');
-  setText('shanBankerInfo', 'Hidden');
-  setHTML('shanSeats', '<div class="shan-empty-seat">Create or join a table.</div>');
-}
-function renderShanRoom(data = {}) {
-  if (data.balance != null) setBalance(data.balance);
-  const room = data.room || null;
-  if (!room) { resetShanCards(); return; }
-  currentShanRoomId = room.id || currentShanRoomId;
-
-  if (room.state !== lastShanState) {
-    if (room.state === 'tin') AudioFX.sfx('tin');
-    else if (room.state === 'playing') AudioFX.sfx('cardDeal');
-    else if (room.state === 'finished') AudioFX.sfx('reveal');
-    lastShanState = room.state;
-  }
-  if (room.state === 'tin' && room.tinStep && room.tinStep !== lastShanTinStep) { AudioFX.sfx('tin'); lastShanTinStep = room.tinStep; }
-  if (room.activeUserId && Number(room.activeUserId) !== Number(lastShanActiveId)) { AudioFX.sfx('turn'); lastShanActiveId = room.activeUserId; }
-
-  setText('shanTableTitle', room.title || 'Bika Shan Pro Table');
-  setText('shanRoomState', shanStateText(room.state));
-  setText('shanRoomCount', `${room.playerCount || 0}/${room.maxPlayers || config?.shan?.maxPlayers || 6}`);
-  setText('shanBankerStake', `${fmt(room.banker?.stake || 0)} ${coin()}`);
-  setText('shanTotalBet', `${fmt(room.totalBet || 0)} ${coin()}`);
-  setText('shanBetLimit', `${fmt(room.betLimit || room.banker?.betLimit || 0)} ${coin()}`);
-  setText('shanJoinTimer', room.state === 'lobby' ? `${room.joinSecondsLeft || 0}s` : room.state === 'tin' ? `TIN ${room.tinStep || 1}/3` : shanStageMessage(room));
-  setText('shanActionTimer', room.state === 'playing' ? `${room.actionSecondsLeft || 0}s` : '—');
-  setText('shanStageText', shanStageMessage(room));
-  const tin = $('shanTinBanner');
-  if (tin) { tin.textContent = room.state === 'tin' ? `TIN ${room.tinStep || 1} / 3` : 'TIN 3x AUTO'; tin.classList.toggle('active', room.state === 'tin'); }
-
-  const banker = room.banker || {};
-  setText('shanBankerAvatar', banker.avatar || 'BK');
-  setText('shanBankerName', banker.me ? `${banker.name || 'Banker'} • You` : (banker.name || 'Banker'));
-  setText('shanBankerInfo', banker.info ? shanInfoText(banker.info) : `Reserve ${fmt(banker.reserveLocked || 0)} ${coin()}`);
-  const bankerCards = banker.cards || [];
-  setHTML('shanBankerCards', bankerCards.length ? bankerCards.map((c, i) => shanCardHtml(c, i * 90)).join('') : '<span class="shan-card-face back">BIKA</span><span class="shan-card-face back">BIKA</span>');
-
-  const seats = $('shanSeats');
-  if (seats) {
-    const players = room.players || [];
-    seats.innerHTML = players.length ? players.map((p, index) => {
-      const cls = [p.me ? 'me' : '', p.active ? 'active-turn' : '', p.result ? String(p.result).toLowerCase() : ''].filter(Boolean).join(' ');
-      const cards = (p.cards || [{hidden:true},{hidden:true}]).map((c, i) => shanCardHtml(c, i * 70)).join('');
-      const status = p.active ? 'YOUR TURN' : (p.result || p.status || 'waiting');
-      const net = p.result ? `<strong class="${Number(p.net || 0) >= 0 ? 'pos' : 'neg'}">${Number(p.net || 0) >= 0 ? '+' : ''}${fmt(p.net)} ${coin()}</strong>` : `<strong>${escapeHtml(status)}</strong>`;
-      return `<div class="shan-player-seat seat-${index + 1} ${cls}">
-        <div class="seat-avatar">${escapeHtml(p.avatar || 'SK')}</div>
-        <div class="seat-info"><b>${escapeHtml(p.me ? `${p.name} • You` : p.name)}</b><span>Bet ${fmt(p.bet)} ${coin()} • ${escapeHtml(status)}</span></div>
-        <div class="seat-hand">${cards}</div>${net}</div>`;
-    }).join('') : '<div class="shan-empty-seat">No players yet. Players join and bet against the banker.</div>';
-  }
-
-  const me = room.me || null;
-  const isBanker = !!room.banker?.me;
-  const canJoin = room.state === 'lobby' && !me && !isBanker;
-  const canCreate = !currentShanRoomId || ['finished','expired','refunded'].includes(room.state);
-  const canAct = room.state === 'playing' && me && me.status === 'playing' && Number(room.activeUserId) === Number(me.userId);
-  if ($('shanJoinBtn')) $('shanJoinBtn').disabled = !canJoin;
-  if ($('shanCreateBtn')) $('shanCreateBtn').disabled = false;
-  if ($('shanDrawBtn')) $('shanDrawBtn').disabled = !canAct || (me?.cards?.length || 0) >= 3;
-  if ($('shanStayBtn')) $('shanStayBtn').disabled = !canAct;
-
-  setClass('shanResult', 'result muted');
-  if (room.state === 'lobby') setHTML('shanResult', `🎴 Banker table is open. Total bets: <b>${fmt(room.totalBet)} / ${fmt(room.betLimit)} ${coin()}</b>. 3x ပြည့်ရင် TIN x3 auto ခေါ်ပြီးစပါမယ်။`);
-  else if (room.state === 'tin') setHTML('shanResult', `🔔 <b>TIN ${room.tinStep || 1} / 3</b> — dealing will start soon.`);
-  else if (room.state === 'playing') setHTML('shanResult', canAct ? '🃏 <b>Your turn.</b> Draw one card or Stay.' : `⏳ ${escapeHtml(shanStageMessage(room))}`);
-  else if (room.state === 'finished') {
-    if (isBanker) {
-      const win = Number(room.banker.net || 0) >= 0; setClass('shanResult', `result ${win ? 'win' : 'lose'}`); setHTML('shanResult', `${win ? '🏆' : '💨'} Banker result • Net: <b>${Number(room.banker.net || 0) >= 0 ? '+' : ''}${fmt(room.banker.net)} ${coin()}</b>`);
-    } else if (me) {
-      const win = me.result === 'WIN'; const push = me.result === 'PUSH'; setClass('shanResult', `result ${win ? 'win' : push ? '' : 'lose'}`); setHTML('shanResult', `${win ? '🏆' : push ? '🤝' : '💨'} <b>${escapeHtml(me.result)}</b> • You: <b>${shanInfoText(me.info)}</b> • Banker: <b>${shanInfoText(room.banker?.info)}</b><br>Payout: <b>${fmt(me.payout)} ${coin()}</b> • Net: <b>${fmt(me.net)} ${coin()}</b>`);
-    }
-  }
-}
-async function createShanTable() {
-  const btn = $('shanCreateBtn'); setBusy(btn, true, 'CREATING...');
-  try {
-    const data = await api('/api/mini/shan/create', { title: 'Bika Shan Koe Mee Pro Table', bankerStake: $('shanBankerStakeInput')?.value });
-    renderShanRoom(data); AudioFX.sfx('tableOpen'); startShanPolling();
-    setClass('shanResult','result muted'); setHTML('shanResult', '✅ Banker table created. Share from group with <b>.wshan stake</b> or let players join from this room.');
-  } catch (err) { setClass('shanResult','result lose'); setText('shanResult', err.message); AudioFX.sfx('error'); }
-  finally { setBusy(btn, false); }
-}
-async function loadShanStatus() {
-  if (!currentShanRoomId) return;
-  const data = await api('/api/mini/shan/status', { roomId: currentShanRoomId });
-  renderShanRoom(data);
-  if (data.room?.state === 'finished') loadHistory('shan').catch(() => null);
-}
-function startShanPolling() {
-  clearInterval(shanPollTimer);
-  if (!currentShanRoomId) return;
-  shanPollTimer = setInterval(() => {
-    if (!document.getElementById('shan')?.classList.contains('active')) return;
-    loadShanStatus().catch(() => null);
-  }, 900);
-}
-async function joinShan() {
-  const btn = $('shanJoinBtn');
-  if (!currentShanRoomId) { setClass('shanResult','result lose'); setText('shanResult', 'Table မရှိသေးပါ။ Banker က CREATE BANKER TABLE နှိပ်ပါ။'); return; }
-  setBusy(btn, true, 'JOINING...');
-  try {
-    const data = await api('/api/mini/shan/join', { roomId: currentShanRoomId, bet: $('shanBet')?.value });
-    renderShanRoom(data); AudioFX.sfx('bet'); startShanPolling();
-    tg?.HapticFeedback?.notificationOccurred?.('success');
-  } catch (err) { setClass('shanResult','result lose'); setText('shanResult', err.message); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadShanStatus().catch(() => null); }
-}
-async function drawShan() {
-  const btn = $('shanDrawBtn'); setBusy(btn, true, 'DRAW...');
-  try {
-    const data = await api('/api/mini/shan/draw', { roomId: currentShanRoomId });
-    renderShanRoom(data); AudioFX.sfx('cardSlide'); if (data.room?.state === 'finished') { AudioFX.sfx('reveal'); loadHistory('shan').catch(() => null); }
-  } catch (err) { setClass('shanResult','result lose'); setText('shanResult', err.message); AudioFX.sfx('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadShanStatus().catch(() => null); }
-}
-async function stayShan() {
-  const btn = $('shanStayBtn'); setBusy(btn, true, 'STAY...');
-  try {
-    const data = await api('/api/mini/shan/stay', { roomId: currentShanRoomId });
-    renderShanRoom(data); AudioFX.sfx('turn'); if (data.room?.state === 'finished') { AudioFX.sfx('reveal'); loadHistory('shan').catch(() => null); }
-  } catch (err) { setClass('shanResult','result lose'); setText('shanResult', err.message); AudioFX.sfx('error'); }
-  finally { if (btn) { btn.textContent = btn.dataset.oldText || btn.textContent; delete btn.dataset.oldText; delete btn.dataset.busy; } loadShanStatus().catch(() => null); }
-}
-
-function renderMinesBoard(game) { const board = $('minesBoard'); if (!board) return; const tiles = game?.tiles || Array.from({length:25}, (_, i) => ({ index:i, label:'hidden' })); board.innerHTML = tiles.map((t) => { const cls = t.exploded ? 'boom' : t.label === 'mine' ? 'mine' : t.opened ? 'safe' : ''; const icon = t.exploded ? '💥' : t.label === 'mine' ? '💣' : t.opened ? '💎' : '?'; return `<button class="mine-tile ${cls}" data-mine-index="${t.index}" ${game?.state !== 'playing' || t.opened ? 'disabled' : ''}>${icon}</button>`; }).join(''); }
-let minesGame = null;
-let minesExpiryTimer;
-async function refreshMinesStatus() {
-  const previous = minesGame;
-  const status = await api('/api/mini/mines/status');
-  if (minesGame !== previous) return;
-  renderMines(status.game, status.balance);
-  if (previous?.state === 'playing' && !status.game) setText('minesResult', 'Round ended. You can start a new game.');
-}
-function updateMinesButtons() {
-  const playing = minesGame?.state === 'playing';
-  const start = $('minesStartBtn');
-  const cash = $('minesCashoutBtn');
-  if (start) start.disabled = start.dataset.busy === 'true' || playing;
-  if (cash) cash.disabled = cash.dataset.busy === 'true' || !playing || minesGame.cashoutLocked;
-}
-function renderMines(game, balance) {
-  minesGame = game;
-  clearTimeout(minesExpiryTimer);
-  if (game?.state === 'playing' && game.expiresAtMs) {
-    const delay = Math.max(1500, game.expiresAtMs - Date.now() + 200);
-    minesExpiryTimer = setTimeout(() => refreshMinesStatus().catch(() => {}), delay);
-  }
-  if (balance != null) setBalance(balance); renderMinesBoard(game); setText('minesSafe', game ? `${game.safeOpened}/${25 - game.mineCount}` : '0'); setText('minesMulti', `x${Number(game?.multiplier || 1).toFixed(2)}`); setText('minesCash', game?.cashoutLocked ? 'Locked' : `${fmt(game?.cashoutEstimate || 0)} ${coin()}`); updateMinesButtons(); }
-async function startMines() { const btn = $('minesStartBtn'); setBusy(btn, true, 'STARTING...'); try { const data = await api('/api/mini/mines/start', { bet: $('minesBet')?.value }); renderMines(data.game, data.balance); AudioFX.sfx('bet'); setClass('minesResult','result muted'); setText('minesResult', `Safe ${data.game.minCashoutSafe} ခုဖွင့်ပြီးမှ Cash Out လုပ်နိုင်ပါတယ်။`); } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } finally { setBusy(btn, false); updateMinesButtons(); } }
-async function openMine(index) { try { const data = await api('/api/mini/mines/open', { index }); renderMines(data.game, data.balance); if (data.result === 'lost') { setClass('minesResult','result lose'); setText('minesResult', '💥 BOOM! Mine ထိသွားပါပြီ။'); AudioFX.sfx('mineBoom'); refreshAllVisibleHistory(); } else { setClass('minesResult','result win'); setText('minesResult', '💎 Safe! ဆက်ဖွင့်မလား Cash Out လုပ်မလား ရွေးပါ။'); AudioFX.sfx('mineGem'); } } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); if (err.payload?.error === 'NO_ACTIVE_MINES') refreshMinesStatus().catch(() => {}); } }
-async function cashoutMines() { const btn = $('minesCashoutBtn'); setBusy(btn, true, 'CASHING...'); try { const data = await api('/api/mini/mines/cashout'); renderMines(data.game, data.balance); setClass('minesResult','result win'); setHTML('minesResult', `✅ Cash Out Success: <b>${fmt(data.payout)} ${coin()}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); } catch (err) { setClass('minesResult','result lose'); setText('minesResult', err.message); } finally { setBusy(btn, false); updateMinesButtons(); } }
-
 function bindEvents() {
   document.querySelectorAll('[data-open]').forEach((btn) => btn.addEventListener('click', () => openPanel(btn.dataset.open)));
   document.querySelectorAll('[data-refresh-history]').forEach((btn) => btn.addEventListener('click', () => loadHistory(btn.dataset.refreshHistory).catch(() => null)));
   $('crashStartBtn')?.addEventListener('click', placeCrashBet); $('cashoutBtn')?.addEventListener('click', cashoutCrash);
-  $('spinBtn')?.addEventListener('click', spinSlot); $('shanCreateBtn')?.addEventListener('click', createShanTable); $('shanJoinBtn')?.addEventListener('click', joinShan); $('shanDrawBtn')?.addEventListener('click', drawShan); $('shanStayBtn')?.addEventListener('click', stayShan); $('bjJoinBtn')?.addEventListener('click', joinBlackjack); $('bjHitBtn')?.addEventListener('click', hitBlackjack); $('bjStandBtn')?.addEventListener('click', standBlackjack); $('plinkoBtn')?.addEventListener('click', dropPlinko); $('wheelBtn')?.addEventListener('click', spinWheel); $('wheelCenterBtn')?.addEventListener('click', spinWheel); $('dailyWheelBtn')?.addEventListener('click', spinDailyWheel); $('minesStartBtn')?.addEventListener('click', startMines); $('minesCashoutBtn')?.addEventListener('click', cashoutMines);
+  $('spinBtn')?.addEventListener('click', spinSlot); $('plinkoBtn')?.addEventListener('click', dropPlinko); $('wheelBtn')?.addEventListener('click', spinWheel); $('wheelCenterBtn')?.addEventListener('click', spinWheel); $('dailyWheelBtn')?.addEventListener('click', spinDailyWheel); $('minesStartBtn')?.addEventListener('click', startMines); $('minesCashoutBtn')?.addEventListener('click', cashoutMines);
   document.querySelectorAll('[data-crash-bet]').forEach((b) => b.addEventListener('click', () => $('crashBet').value = b.dataset.crashBet));
   document.querySelectorAll('[data-slot-bet]').forEach((b) => b.addEventListener('click', () => $('slotBet').value = b.dataset.slotBet));
-  document.querySelectorAll('[data-bj-bet]').forEach((b) => b.addEventListener('click', () => $('bjBet').value = b.dataset.bjBet));
-  document.querySelectorAll('[data-shan-bet]').forEach((b) => b.addEventListener('click', () => $('shanBet').value = b.dataset.shanBet));
   document.querySelectorAll('[data-plinko-bet]').forEach((b) => b.addEventListener('click', () => $('plinkoBet').value = b.dataset.plinkoBet));
   document.querySelectorAll('[data-wheel-bet]').forEach((b) => b.addEventListener('click', () => $('wheelBet').value = b.dataset.wheelBet));
   document.querySelectorAll('[data-mines-bet]').forEach((b) => b.addEventListener('click', () => $('minesBet').value = b.dataset.minesBet));
   $('minesBoard')?.addEventListener('click', (e) => { const btn = e.target.closest('[data-mine-index]'); if (btn && !btn.disabled) openMine(Number(btn.dataset.mineIndex)); });
 }
+
+// Expose the panel controller for the Mini App's overlay navigation.
+window.openPanel = openPanel;
 
 async function init() {
   tg?.ready?.(); tg?.expand?.();
@@ -1035,15 +812,19 @@ async function init() {
   await loadConfig();
   buildWheel();
   if (!initData) return;
-  try { await loadMe(); } catch (_) {}
+  try {
+    await loadMe();
+  } catch (err) {
+    setText('balanceText', 'Unavailable');
+    setText('stickyBalanceText', 'Unavailable');
+    console.warn('BIKA Mini App balance request failed', err);
+  }
   if (sessionError) return;
   try { await loadWheelDailyStatus(); } catch (_) {}
   try { await refreshMinesStatus(); } catch (_) {}
   if (sessionError) return;
   startPolling();
-  const startGame = startTarget.game;
-  if (startGame === 'blackjack') openPanel('blackjack');
-  if (startGame === 'shan') openPanel('shan');
+  if (PANEL_TO_GAME[startTarget.game]) openPanel(startTarget.game);
 }
 
 

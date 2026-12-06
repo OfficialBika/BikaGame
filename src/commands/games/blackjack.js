@@ -7,10 +7,11 @@ const {
   treasuryPayToUser,
 } = require('../../services/economyService');
 const { checkCooldown } = require('../../services/cooldownService');
-const { getDb } = require('../../config/database');
+const { getTransactionHistoryCollection, getDb } = require('../../config/database');
 const { ensureTreasury, isOwner } = require('../../services/treasuryService');
 const { replyHTML } = require('../../utils/telegram');
 const { fmt } = require('../../utils/format');
+const { localizeForUser, translateCachedText } = require('../../services/i18nService');
 
 const activeGames = new Map();
 const activeUsers = new Map();
@@ -98,12 +99,12 @@ function successButton(text, callbackData) {
   };
 }
 
-function actionKeyboard(gameId) {
+function actionKeyboard(gameId, userId) {
   return {
     inline_keyboard: [
       [
-        successButton('🃏 Hit / ထပ်ဆွဲမယ်', `BJ:HIT:${gameId}`),
-        primaryButton('✋ Stand / ရပ်မယ်', `BJ:STAND:${gameId}`),
+        successButton(translateCachedText(userId, '🃏 Hit / ထပ်ဆွဲမယ်'), `BJ:HIT:${gameId}`),
+        primaryButton(translateCachedText(userId, '✋ Stand / ရပ်မယ်'), `BJ:STAND:${gameId}`),
       ],
     ],
   };
@@ -246,12 +247,13 @@ function gameTableText(game, revealDealer, note) {
   );
 }
 
-function resultLabel(result) {
-  if (result === 'BLACKJACK') return '🏆 BLACKJACK';
-  if (result === 'WIN') return '✅ WIN';
-  if (result === 'LOSE') return '❌ LOSE';
-  if (result === 'PUSH') return '🤝 PUSH';
-  return result;
+function resultLabel(result, userId) {
+  const label = (text) => translateCachedText(userId, text);
+  if (result === 'BLACKJACK') return '🏆 ' + label('BLACKJACK');
+  if (result === 'WIN') return label('✅ WIN');
+  if (result === 'LOSE') return label('❌ LOSE');
+  if (result === 'PUSH') return label('🤝 TIE');
+  return label(String(result ?? ''));
 }
 
 function decideResult(game) {
@@ -284,7 +286,7 @@ function blackjackResultText(game, result, payout) {
     `User: <b>${renderCards(game.player)}</b> (${handValue(game.player)})\n` +
     `Dealer: <b>${renderCards(game.dealer)}</b> (${handValue(game.dealer)})\n` +
     `━━━━━━━━━━━━\n` +
-    `Result: <b>${resultLabel(result)}</b>\n` +
+    `Result: <b>${resultLabel(result, game.userId)}</b>\n` +
     `Bet: <b>${fmt(game.bet)}</b> ${COIN}\n` +
     `Payout: <b>${fmt(payout)}</b> ${COIN}\n` +
     `Net: <b>${fmt(payout - game.bet)}</b> ${COIN}`
@@ -365,6 +367,7 @@ async function deleteGameMessage(bot, game) {
 }
 
 async function sendReplacementGameMessage(bot, game, html, replyMarkup) {
+  html = await localizeForUser(game?.userId, html);
   await deleteGameMessage(bot, game);
 
   const extra = {
@@ -392,6 +395,7 @@ async function sendReplacementGameMessage(bot, game, html, replyMarkup) {
 }
 
 async function editGameMessage(bot, game, html, replyMarkup) {
+  html = await localizeForUser(game?.userId, html);
   try {
     return await telegramWithRetry(
       'BLACKJACK_EDIT_MESSAGE',
@@ -424,7 +428,7 @@ function clearGame(gameId) {
 
 async function expireGame(bot, gameId) {
   const game = activeGames.get(gameId);
-  if (!game || game.settled || game.processing) return;
+  if (!game || game.settled || game.processing || game.settlementFailed) return;
   game.processing = true;
   try {
     await treasuryPayToUser(game.userId, game.bet, {
@@ -439,31 +443,176 @@ async function expireGame(bot, gameId) {
   try { await editGameMessage(bot, game, expiredText(game), undefined); } catch (_) {}
 }
 
+async function logSettlementFailure(stage, game, err) {
+  console.error('[BLACKJACK_SETTLEMENT_FAILURE]', JSON.stringify({
+    stage,
+    gameId: game?.id || null,
+    userId: game?.userId == null ? null : String(game.userId),
+    bet: Number(game?.bet || 0),
+    chatId: game?.chatId == null ? null : String(game.chatId),
+    error: String(err?.stack || err?.message || err).slice(0, 3000),
+  }));
+}
+
+async function readBlackjackWinLedger(game) {
+  const transactions = await getTransactionHistoryCollection();
+  return transactions.findOne({
+    type: 'blackjack_win',
+    'meta.idempotencyKey': `${game.id}:win`,
+  });
+}
+
 async function settleGame(bot, game, result) {
-  const payout = payoutFor(result, game.bet);
   if (!game || game.settled) return;
+  const payout = payoutFor(result, game.bet);
   game.processing = true;
+  game.pendingResult = result;
+
+  // DB2's ledger is asynchronously replicated from the durable DB1 outbox, so it can lag.
+  // This read is a reconciliation hint; DB1 idempotency reservation is the safety fence
+  // against paying twice while the corresponding DB2 ledger row is still pending.
+  let winLedger;
   try {
-    if (payout > 0) {
-      await treasuryPayToUser(game.userId, payout, {
-        type:'blackjack_win', idempotencyKey:`${game.id}:win`, bet:game.bet, payout, result,
-        bjRtpWinRate:game.bjRtpWinRate, fairResult:game.fairResult || result, rtpTargetResult:game.rtpTargetResult || result
-      });
-    }
-    game.settled = true;
-    clearGame(game.id);
-    return editGameMessage(bot, game, blackjackResultText(game, result, payout), undefined);
+    winLedger = await readBlackjackWinLedger(game);
   } catch (err) {
-    if (payout > 0) {
-      try {
-        await treasuryPayToUser(game.userId, game.bet, { type:'blackjack_refund', idempotencyKey:`${game.id}:refund`, bet:game.bet, reason:'blackjack_payout_failed' });
-        game.settled=true;
-        clearGame(game.id);
-        return editGameMessage(bot, game, `⚠️ <b>Blackjack Payout Error</b>\n━━━━━━━━━━━━\nPayout failed; bet refund ပြန်ပေးထားပါတယ်။`, undefined);
-      } catch (_) {}
+    await logSettlementFailure('payout_reconcile', game, err);
+    game.processing = false;
+    game.settlementFailed = true;
+    if (game.timeoutHandle) clearTimeout(game.timeoutHandle);
+    try {
+      await editGameMessage(
+        bot,
+        game,
+        await localizeForUser(game.userId, 'Blackjack settlement status is being checked. Please retry shortly.'),
+        actionKeyboard(game.id, game.userId),
+      );
+    } catch (editErr) {
+      await logSettlementFailure('reconcile_notice_edit', game, editErr);
     }
-    game.processing=false;
-    return editGameMessage(bot, game, `⚠️ <b>Blackjack Payout Error</b>\n━━━━━━━━━━━━\nPayout/refund မပြီးသေးပါ။ ထပ်ကြိုးစားနိုင်ပါတယ်။`, undefined);
+    return;
+  }
+
+  let payoutConfirmed = Boolean(winLedger) || payout === 0;
+  let payoutError = null;
+  if (payout > 0 && !payoutConfirmed) {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        await treasuryPayToUser(game.userId, payout, {
+          type: 'blackjack_win',
+          idempotencyKey: `${game.id}:win`,
+          bet: game.bet,
+          payout,
+          result,
+          bjRtpWinRate: game.bjRtpWinRate,
+          fairResult: game.fairResult || result,
+          rtpTargetResult: game.rtpTargetResult || result,
+        });
+        payoutConfirmed = true;
+        payoutError = null;
+        break;
+      } catch (err) {
+        payoutError = err;
+        await logSettlementFailure(`payout_attempt_${attempt}`, game, err);
+        // Check the replicated ledger after every exception. A DB1 commit may have
+        // succeeded even if its acknowledgement was lost; DB1 idempotency protects retries.
+        try {
+          winLedger = await readBlackjackWinLedger(game);
+          if (winLedger) {
+            payoutConfirmed = true;
+            payoutError = null;
+            break;
+          }
+        } catch (reconcileErr) {
+          await logSettlementFailure('payout_attempt_reconcile', game, reconcileErr);
+          // The outcome is ambiguous: do not issue a refund.
+          payoutError = reconcileErr;
+          break;
+        }
+        if (attempt < 3) await sleep(350 * attempt);
+      }
+    }
+  }
+
+  if (!payoutConfirmed && payoutError) {
+    // A refund is only attempted after a readable reconciliation check. DB1's
+    // idempotency reservation prevents a duplicate win credit; use a separate refund key.
+    let refundError = null;
+    let refundConfirmed = false;
+    let reconciliationFailed = false;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        winLedger = await readBlackjackWinLedger(game);
+        if (winLedger) {
+          payoutConfirmed = true;
+          break;
+        }
+      } catch (reconcileErr) {
+        await logSettlementFailure('refund_safety_reconcile', game, reconcileErr);
+        reconciliationFailed = true;
+        refundError = reconcileErr;
+        break;
+      }
+
+      try {
+        await treasuryPayToUser(game.userId, game.bet, {
+          type: 'blackjack_refund',
+          idempotencyKey: `${game.id}:refund`,
+          bet: game.bet,
+          reason: 'blackjack_payout_failed',
+        });
+        refundConfirmed = true;
+        refundError = null;
+        break;
+      } catch (err) {
+        refundError = err;
+        await logSettlementFailure(`refund_attempt_${attempt}`, game, err);
+        if (attempt < 3) await sleep(350 * attempt);
+      }
+    }
+
+    if (!payoutConfirmed && (reconciliationFailed || !refundConfirmed)) {
+      game.processing = false;
+      game.settlementFailed = true;
+      if (game.timeoutHandle) clearTimeout(game.timeoutHandle);
+      try {
+        await editGameMessage(
+          bot,
+          game,
+          await localizeForUser(game.userId, 'Payout/refund still pending. Please retry.'),
+          actionKeyboard(game.id, game.userId),
+        );
+      } catch (editErr) {
+        await logSettlementFailure('pending_notice_edit', game, editErr);
+      }
+      if (refundError) await logSettlementFailure('refund_pending', game, refundError);
+      return;
+    }
+
+    if (!payoutConfirmed && refundConfirmed) {
+      game.settled = true;
+      clearGame(game.id);
+      try {
+        await editGameMessage(
+          bot,
+          game,
+          await localizeForUser(game.userId, `⚠️ <b>Blackjack Payout Error</b>\\n━━━━━━━━━━━━\\nPayout failed; bet refunded.`),
+          undefined,
+        );
+      } catch (editErr) {
+        await logSettlementFailure('refund_notice_edit', game, editErr);
+      }
+      return;
+    }
+  }
+
+  // Financial settlement is confirmed. A Telegram edit failure must never
+  // trigger another payout/refund.
+  game.settled = true;
+  clearGame(game.id);
+  try {
+    await editGameMessage(bot, game, blackjackResultText(game, result, payout), undefined);
+  } catch (editErr) {
+    await logSettlementFailure('result_notice_edit_after_settlement', game, editErr);
   }
 }
 async function dealerPlayAndSettle(bot, game) {
@@ -563,13 +712,13 @@ module.exports = (bot) => {
     const cooldownLeft = checkCooldown(`bj:${userId}`, cooldownSeconds);
 
     if (cooldownLeft > 0) {
-      return replyHTML(ctx, `⏳ ခဏစောင့်ပါ… (${cooldownLeft}s)`);
+      return replyHTML(ctx, `⏳ Please wait… (${cooldownLeft}s)`);
     }
 
     const user = await getUser(userId);
 
     if (Number(user?.balance || 0) < bet) {
-      return replyHTML(ctx, '❌ Balance မလုံလောက်ပါ။');
+      return replyHTML(ctx, '❌ Insufficient balance.');
     }
 
     let betTaken = false;
@@ -608,6 +757,7 @@ module.exports = (bot) => {
       game.player.push(drawCard(game));
       game.dealer.push(drawCard(game));
 
+      await require('../../services/i18nService').getPreferredLanguage(userId);
       const sent = await replyHTML(
         ctx,
         gameTableText(
@@ -617,7 +767,7 @@ module.exports = (bot) => {
         ),
         {
           reply_to_message_id: commandMessageId,
-          reply_markup: actionKeyboard(game.id),
+          reply_markup: actionKeyboard(game.id, game.userId),
         }
       );
 
@@ -670,24 +820,30 @@ module.exports = (bot) => {
     const game = activeGames.get(gameId);
 
     if (!game) {
-      await ctx.answerCbQuery('Blackjack round expired.', { show_alert: true }).catch(() => {});
+      await ctx.answerCbQuery(await localizeForUser(ctx.from?.id, 'Blackjack round expired.'), { show_alert: true }).catch(() => {});
       return;
     }
 
     if (ctx.from?.id !== game.userId) {
-      await ctx.answerCbQuery('ဒီ Blackjack button ကို သက်ဆိုင်တဲ့ user ပဲနှိပ်နိုင်ပါတယ်။', {
+      await ctx.answerCbQuery(await localizeForUser(ctx.from?.id, 'Only the player who owns this Blackjack game can use these buttons.'), {
         show_alert: true,
       }).catch(() => {});
       return;
     }
 
     if (game.processing) {
-      await ctx.answerCbQuery('Processing... ခဏစောင့်ပါ။').catch(() => {});
+      await ctx.answerCbQuery(await localizeForUser(ctx.from?.id, 'Processing... ခဏစောင့်ပါ။')).catch(() => {});
+      return;
+    }
+
+    if (game.settlementFailed && game.pendingResult) {
+      await ctx.answerCbQuery(await localizeForUser(ctx.from?.id, 'Retrying settlement safely...')).catch(() => {});
+      await settleGame(bot, game, game.pendingResult);
       return;
     }
 
     game.processing = true;
-    await ctx.answerCbQuery(action === 'HIT' ? 'Card drawn.' : 'Stand.').catch(() => {});
+    await ctx.answerCbQuery(await localizeForUser(ctx.from?.id, action === 'HIT' ? 'Card drawn.' : 'Stand.')).catch(() => {});
 
     try {
       if (action === 'HIT') {
@@ -702,8 +858,8 @@ module.exports = (bot) => {
         await editGameMessage(
           bot,
           game,
-          gameTableText(game, false, 'ကဒ်တစ်ကဒ်ထပ်ဆွဲပြီးပါပြီ။ ထပ်ဆွဲမလား၊ ရပ်မလား ရွေးပါ။'),
-          actionKeyboard(game.id)
+          gameTableText(game, false, 'You drew another card. Choose Hit or Stand.'),
+          actionKeyboard(game.id, game.userId)
         );
         return;
       }
@@ -718,8 +874,8 @@ module.exports = (bot) => {
         await editGameMessage(
           bot,
           game,
-          gameTableText(game, false, '⚠️ Telegram rate limit ဖြစ်နေပါတယ်။ ခဏစောင့်ပြီး ထပ်နှိပ်ပါ။'),
-          actionKeyboard(game.id)
+          gameTableText(game, false, '⚠️ Telegram rate limit is active. Wait briefly and try again.'),
+          actionKeyboard(game.id, game.userId)
         );
       } catch (editErr) {
         console.error('BLACKJACK_ACTION_ERROR_NOTICE_FAILED:', editErr?.stack || editErr?.message || editErr);

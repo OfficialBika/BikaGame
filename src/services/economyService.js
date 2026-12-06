@@ -3,7 +3,8 @@ const treasuryModel = require('../models/treasuryModel');
 const { withRequiredTx } = require('../config/database');
 const { toNum } = require('../utils/format');
 const { logTx } = require('./transactionService');
-const transactionModel = require('../models/transactionModel');
+
+const { findTransactionHistoryByIdempotency, reserveTransactionIdempotency, col } = require('../config/database');
 
 function extract(res) { return res?.value !== undefined ? res.value : res; }
 function idVariants(userId) {
@@ -81,7 +82,8 @@ async function treasuryPayToUser(toUserId, amount, meta = {}) {
 
   return withRequiredTx(async (session) => {
     const opts = { session };
-    if (idem && await transactionModel.collection().findOne(txLookup(type, idem), opts)) return { ok: true, duplicate: true };
+    if (idem && await findTransactionHistoryByIdempotency(type, idem, session)) return { ok: true, duplicate: true };
+    if (idem) await reserveTransactionIdempotency(type, idem, session, { toUserId: String(toUserId), amount: amt });
 
     const t = extract(await treasuryModel.collection().findOneAndUpdate(
       { key: 'treasury', ownerBalance: { $gte: amt } },
@@ -114,7 +116,8 @@ async function userPayToTreasury(fromUserId, amount, meta = {}) {
 
   return withRequiredTx(async (session) => {
     const opts = { session };
-    if (idem && await transactionModel.collection().findOne(txLookup(type, idem), opts)) return { ok: true, duplicate: true };
+    if (idem && await findTransactionHistoryByIdempotency(type, idem, session)) return { ok: true, duplicate: true };
+    if (idem) await reserveTransactionIdempotency(type, idem, session, { fromUserId: String(fromUserId), amount: amt });
 
     const u = extract(await userModel.collection().findOneAndUpdate(
       { userId: { $in: idVariants(fromUserId) }, balance: { $gte: amt } },
@@ -143,7 +146,8 @@ async function transferBalance(fromUserId, toUserId, amount, meta = {}) {
 
   return withRequiredTx(async (session) => {
     const opts = { session };
-    if (idem && await transactionModel.collection().findOne(txLookup(type, idem), opts)) return { ok: true, duplicate: true };
+    if (idem && await findTransactionHistoryByIdempotency(type, idem, session)) return { ok: true, duplicate: true };
+    if (idem) await reserveTransactionIdempotency(type, idem, session, { fromUserId: String(fromUserId), toUserId: String(toUserId), amount: amt });
 
     const sender = extract(await userModel.collection().findOneAndUpdate(
       { userId: { $in: idVariants(fromUserId) }, balance: { $gte: amt } },
@@ -180,10 +184,18 @@ async function settleSingleGame({ settlementId, typePrefix, userId, bet = 0, pay
 
   return withRequiredTx(async (session) => {
     const opts = { session };
-    const tx = transactionModel.collection();
+    const tx = col('financial_settlements');
     const markerId = `__settlement:${String(typePrefix)}:${String(settlementId)}`;
+    const idemType = 'settlement';
+    const idemKey = String(markerId);
     const existing = await tx.findOne({ _id: markerId }, opts);
     if (existing) return { ok: true, duplicate: true, payout: Number(existing.payout || 0) };
+    if (await findTransactionHistoryByIdempotency(idemType, idemKey, session)) {
+      return { ok: true, duplicate: true, payout: reward };
+    }
+    await reserveTransactionIdempotency(idemType, idemKey, session, {
+      typePrefix: String(typePrefix), settlementId: String(settlementId), userId: String(userId), bet: amount, payout: reward,
+    });
 
     let actualUserId = userId;
 
@@ -237,7 +249,7 @@ async function settleSingleGame({ settlementId, typePrefix, userId, bet = 0, pay
       }, opts);
     }
 
-    await tx.insertOne({
+    const settlementMarker = {
       _id: markerId,
       type: `${String(typePrefix)}_settlement`,
       settlementId: String(settlementId),
@@ -246,7 +258,11 @@ async function settleSingleGame({ settlementId, typePrefix, userId, bet = 0, pay
       payout: reward,
       meta: { ...meta, idempotencyKey: markerId },
       createdAt: new Date(),
-    }, opts);
+    };
+    await tx.insertOne(settlementMarker, opts);
+    // Keep the settlement marker local for atomic duplicate protection, and enqueue
+    // the same record for eventual DB2 history replication.
+    await logTx(settlementMarker, opts);
 
     return { ok: true, duplicate: false, payout: reward };
   });
@@ -258,7 +274,7 @@ async function settleMultiPayouts({ settlementId, typePrefix, payouts = [], meta
 
   return withRequiredTx(async (session) => {
     const opts = { session };
-    const tx = transactionModel.collection();
+    const tx = col('financial_settlements');
     const markerId = `__settlement:${String(typePrefix)}:${String(settlementId)}`;
     const existing = await tx.findOne({ _id: markerId }, opts);
     if (existing) return { ok: true, duplicate: true, paid: existing.payouts || [] };
@@ -291,7 +307,7 @@ async function settleMultiPayouts({ settlementId, typePrefix, payouts = [], meta
       }, opts);
     }
 
-    await tx.insertOne({
+    const settlementMarker = {
       _id: markerId,
       type: `${String(typePrefix)}_settlement`,
       settlementId: String(settlementId),
@@ -299,7 +315,11 @@ async function settleMultiPayouts({ settlementId, typePrefix, payouts = [], meta
       payout: total,
       meta: { ...meta, idempotencyKey: markerId },
       createdAt: new Date(),
-    }, opts);
+    };
+    await tx.insertOne(settlementMarker, opts);
+    // Keep the settlement marker local for atomic duplicate protection, and enqueue
+    // the same record for eventual DB2 history replication.
+    await logTx(settlementMarker, opts);
 
     return { ok: true, duplicate: false, paid };
   });
@@ -314,7 +334,7 @@ async function settleDuel({ duelId, typePrefix, challengerId, targetUserId, winn
 
   return withRequiredTx(async (session) => {
     const opts = { session };
-    const tx = transactionModel.collection();
+    const tx = col('financial_settlements');
     const markerId = `__settlement:${String(typePrefix)}:${String(duelId)}`;
     const existing = await tx.findOne({ _id: markerId }, opts);
     if (existing) return { ok: true, duplicate: true, result: existing.result || null, winnerUserId: existing.winnerUserId || null };
@@ -376,7 +396,7 @@ async function settleDuel({ duelId, typePrefix, challengerId, targetUserId, winn
       }
     }
 
-    await tx.insertOne({
+    const settlementMarker = {
       _id: markerId,
       type: `${String(typePrefix)}_settlement`,
       duelId: String(duelId),
@@ -385,7 +405,11 @@ async function settleDuel({ duelId, typePrefix, challengerId, targetUserId, winn
       winnerUserId: actualWinnerId,
       meta: { ...meta, idempotencyKey: markerId },
       createdAt: new Date(),
-    }, opts);
+    };
+    await tx.insertOne(settlementMarker, opts);
+    // Keep the settlement marker local for atomic duplicate protection, and enqueue
+    // the same record for eventual DB2 history replication.
+    await logTx(settlementMarker, opts);
 
     await logTx({
       type: `${String(typePrefix)}_bet`,

@@ -46,6 +46,7 @@ async function showWebRtp(ctx){
 }
 
 module.exports=(bot)=>{
+  registerMinesRtpCommands(bot);
   bot.command('settotal',async(ctx)=>{const t=await requireOwner(ctx);if(!t)return;const amount=parseAmount(ctx.message.text);if(!amount||amount<=0)return replyHTML(ctx,'Usage: <code>/settotal 5000000</code>',replyOptions(ctx));await setTotalSupply(amount);const tr=await getTreasury();return replyHTML(ctx,`🏦 <b>Treasury Initialized</b>\n━━━━━━━━━━━━━━\n• Total Supply: <b>${fmt(tr.totalSupply)}</b> ${COIN}\n• Owner Balance: <b>${fmt(tr.ownerBalance)}</b> ${COIN}`,replyOptions(ctx));});
   bot.command('treasury',async(ctx)=>{const t=await requireOwner(ctx);if(!t)return;const tr=await getTreasury();const rtps=await getAllWebGameRtps();const webLines=Object.keys(GAME_LABELS).map(k=>`${gameLabel(k)}: <b>${rtps[k]}%</b>`).join(' • ');return replyHTML(ctx,`🏦 <b>Treasury Dashboard</b>\n━━━━━━━━━━━━━━\n• Total Supply: <b>${fmt(tr.totalSupply)}</b> ${COIN}\n• Bot Bank: <b>${fmt(tr.ownerBalance)}</b> ${COIN}\n• Owner ID: <code>${tr.ownerUserId}</code>\n• VIP WR: <b>${tr.vipWinRate}%</b>\n• Legacy Slot WR: <b>${tr.rtpWinRate??35}%</b>\n• Web RTP: ${webLines}\n━━━━━━━━━━━━━━\n<code>/setwebrtp rocket 76</code>`,replyOptions(ctx));});
   bot.command('addbal',async(ctx)=>runAdminBalanceAdjust(ctx,'add'));
@@ -59,5 +60,5 @@ module.exports=(bot)=>{
   bot.command('rtp',async(ctx)=>{const parts=String(ctx.message?.text||'').trim().split(/\s+/).filter(Boolean);if(parts[1])return showWebRtp(ctx);const t=await requireOwner(ctx);if(!t)return;return replyHTML(ctx,`🎰 <b>Legacy Slot RTP WinRate</b>\n━━━━━━━━━━━━━━\nCurrent: <b>${t.rtpWinRate??35}%</b>\nChange: <code>/setrtp 35</code>\nWeb games: <code>/webrtp</code>`,replyOptions(ctx));});
   bot.command('setwebrtp',setWebRtpCommand);
   bot.command('webrtp',showWebRtp);
-  registerMinesRtpCommands(bot);
+  require('./minesRtp')(bot);
 };

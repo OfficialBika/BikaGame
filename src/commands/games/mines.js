@@ -1,14 +1,18 @@
 'use strict';
 
 const { COIN, MINES } = require('../../config/constants');
-const { buildMineMultiplierTables, getMineMultiplier } = require('../../games/minesMultiplier');
-const { getMinesRtp } = require('../../services/minesRtpService');
+const {
+  buildMineMultiplierTables,
+  getMineMultiplier,
+} = require('../../games/minesMultiplier');
 const {
   getUser,
   userPayToTreasury,
   treasuryPayToUser,
 } = require('../../services/economyService');
+const { getMinesRtp } = require('../../services/minesRtpService');
 const { getTreasury } = require('../../services/treasuryService');
+const { capMinePayout } = require('../../games/minesPayout');
 const { checkCooldown } = require('../../services/cooldownService');
 const { recordDailyTournament } = require('../../services/tournamentService');
 const { replyHTML, editByIds } = require('../../utils/telegram');
@@ -30,13 +34,20 @@ const DEFAULT_MULTIPLIER_RTP = Math.max(0.90, Math.min(0.99, Number(MINES?.multi
 const CAP_PERCENT = Math.max(0.01, Math.min(1, Number(MINES?.capPercent || 0.10)));
 const MIN_CASHOUT_SAFE_PICKS = Math.max(1, Math.min(TOTAL_CELLS - 1, Number(MINES?.minCashoutSafePicks || process.env.MINES_MIN_CASHOUT_SAFE_PICKS || 4)));
 const FIRST_SAFE_FREE_PICKS = Math.max(0, Math.min(1, Number(MINES?.firstSafeFreePicks ?? process.env.MINES_FIRST_SAFE_FREE_PICKS ?? 1)));
+// Tables are cached per RTP so changing the owner setting affects only new rounds.
+const MAX_SAFE_PAYOUT = Number.MAX_SAFE_INTEGER;
 const multiplierTableCache = new Map();
 
 function multiplierConfig(rtp) {
   const normalized = Math.max(0.90, Math.min(0.99, Number(rtp) || DEFAULT_MULTIPLIER_RTP));
   let tables = multiplierTableCache.get(normalized);
   if (!tables) {
-    tables = buildMineMultiplierTables({ boardSize: BOARD_SIZE, mineCounts: ALLOWED_MINES, firstSafeFreePicks: FIRST_SAFE_FREE_PICKS, multiplierRtp: normalized });
+    tables = buildMineMultiplierTables({
+      boardSize: BOARD_SIZE,
+      mineCounts: ALLOWED_MINES,
+      firstSafeFreePicks: FIRST_SAFE_FREE_PICKS,
+      multiplierRtp: normalized,
+    });
     multiplierTableCache.set(normalized, tables);
   }
   return { rtp: normalized, tables };
@@ -54,7 +65,8 @@ function createCallbackAnswerer(ctx) {
     answered = true;
 
     try {
-      await ctx.answerCbQuery(text, options);
+      const { localizeForUser } = require('../../services/i18nService');
+      await ctx.answerCbQuery(await localizeForUser(ctx.from?.id, text), options);
     } catch (_) {}
   };
 }
@@ -128,22 +140,27 @@ function canCashOut(game) {
 
 function cashoutAmount(game) {
   if (!canCashOut(game)) return 0;
-  return Math.floor(game.bet * currentMultiplier(game));
+  const payout = Math.floor(game.bet * currentMultiplier(game));
+  if (!Number.isSafeInteger(payout) || payout < 0 || payout > MAX_SAFE_PAYOUT) {
+    throw new Error('MINES_PAYOUT_OUT_OF_SAFE_INTEGER_RANGE');
+  }
+  return payout;
 }
 
 async function capPayout(game, payout) {
   const treasury = await getTreasury();
-  const ownerBalance = Math.max(0, Number(treasury?.ownerBalance || 0));
-  const maxByCap = Math.floor(ownerBalance * CAP_PERCENT);
-  const maxAllowed = Math.max(
-    game.bet,
-    Math.min(ownerBalance, maxByCap > 0 ? maxByCap : ownerBalance)
-  );
-  return Math.max(0, Math.min(Number(payout) || 0, maxAllowed));
+  return capMinePayout({
+    ownerBalance: treasury?.ownerBalance,
+    rawPayout: payout,
+    bet: game.bet,
+    capPercent: CAP_PERCENT,
+  });
 }
 
-function button(text, callbackData, style = 'primary') {
-  return { text, callback_data: callbackData, style };
+function button(text, callbackData, style = 'primary', userId = null) {
+  const { translateCachedText } = require('../../services/i18nService');
+  const localizedText = userId == null ? text : translateCachedText(userId, text);
+  return { text: localizedText, callback_data: callbackData, style };
 }
 
 function cellButton(game, index, revealAll = false) {
@@ -177,13 +194,13 @@ function minesKeyboard(game, revealAll = false) {
 
   if (!revealAll && canCashOut(game)) {
     rows.push([
-      button(`💰 Cash Out • ${fmt(cashoutAmount(game))} ${COIN}`, `MINES:CASH:${game.id}`, 'success'),
+      button(`💰 Cash Out • ${fmt(cashoutAmount(game))} ${COIN}`, `MINES:CASH:${game.id}`, 'success', game.userId),
     ]);
   }
 
   if (!revealAll && !canCashOut(game)) {
     rows.push([
-      button('❌ Cancel / Refund', `MINES:CANCEL:${game.id}`, 'danger'),
+      button('❌ Cancel / Refund', `MINES:CANCEL:${game.id}`, 'danger', game.userId),
     ]);
   }
 
@@ -196,7 +213,7 @@ function minesText(game, note, revealAll = false, finalPayout = null) {
   const safeTotal = TOTAL_CELLS - game.mineCount;
   const riskySafe = paidSafeOpened(game);
   const cashoutLine = finalPayout == null && !revealAll && !canCashOut(game)
-    ? `Cash Out: <b>Locked</b> (${MIN_CASHOUT_SAFE_PICKS} safe required)\n`
+    ? `Cash Out: <b>Locked</b>\n`
     : `Cash Out: <b>${fmt(cashout)}</b> ${COIN}\n`;
 
   return (
@@ -241,6 +258,7 @@ async function recordMinesTournament(game, payout, result) {
         paidSafeOpened: paidSafeOpened(game),
         houseEdge: game.houseEdge,
         multiplierRtp: game.multiplierRtp,
+        multiplierCap: null,
       },
     });
   } catch (err) {
@@ -249,12 +267,20 @@ async function recordMinesTournament(game, payout, result) {
 }
 
 async function payoutAndSettle(bot, game, reason) {
-  const rawPayout=cashoutAmount(game);
-  const payout=await capPayout(game,rawPayout);
-  if(game.processing) return;
-  game.processing=true;
+  if (game.settled) return;
+  const ownsProcessingLock = !game.processing;
+  if (ownsProcessingLock) game.processing = true;
+  let rawPayout;
+  let payout;
   try {
-    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:game.houseEdge,multiplierRtp:game.multiplierRtp,reason});
+    rawPayout = cashoutAmount(game);
+    payout = await capPayout(game, rawPayout);
+  } catch (err) {
+    if (ownsProcessingLock && activeGames.has(game.id)) game.processing = false;
+    throw err;
+  }
+  try {
+    await treasuryPayToUser(game.userId,payout,{type:'mines_win',idempotencyKey:`${game.id}:win`,bet:game.bet,payout,rawPayout,multiplier:currentMultiplier(game),mines:game.mineCount,safeOpened:game.openedSafe.size,paidSafeOpened:paidSafeOpened(game),houseEdge:game.houseEdge,multiplierRtp:game.multiplierRtp,multiplierCap:null,reason});
     game.settled=true;
     if(game.timeoutHandle) clearTimeout(game.timeoutHandle);
     clearGame(game.id);
@@ -264,13 +290,13 @@ async function payoutAndSettle(bot, game, reason) {
       game.settled=true;
       if(game.timeoutHandle) clearTimeout(game.timeoutHandle);
       clearGame(game.id);
-      return editByIds(bot,game.chatId,game.messageId,`⚠️ <b>Mines Payout Error</b>\n━━━━━━━━━━━━\nPayout error ဖြစ်လို့ bet refund ပြန်ပေးထားပါတယ်။`,{reply_markup:minesKeyboard(game,true)});
+      return editByIds(bot,game.chatId,game.messageId,`⚠️ <b>Mines Payout Error</b>\n━━━━━━━━━━━━\nPayout error ဖြစ်လို့ bet refund ပြန်ပေးထားပါတယ်။`,{reply_markup:minesKeyboard(game,true)}, game.userId);
     } catch (_) {}
     game.processing=false;
-    return editByIds(bot,game.chatId,game.messageId,`⚠️ <b>Mines Payout Error</b>\n━━━━━━━━━━━━\nPayout/refund မပြီးသေးပါ။ ထပ်ကြိုးစားနိုင်ပါတယ်။`,{reply_markup:minesKeyboard(game,true)});
+    return editByIds(bot,game.chatId,game.messageId,`⚠️ <b>Mines Payout Error</b>\n━━━━━━━━━━━━\nPayout/refund မပြီးသေးပါ။ ထပ်ကြိုးစားနိုင်ပါတယ်။`,{reply_markup:minesKeyboard(game,true)}, game.userId);
   }
   recordMinesTournament(game,payout,reason).catch(()=>{});
-  return editByIds(bot,game.chatId,game.messageId,minesText(game,`✅ <b>Cash Out Success!</b>\nNet: <b>${fmt(payout-game.bet)}</b> ${COIN}`,true,payout),{reply_markup:minesKeyboard(game,true)});
+  return editByIds(bot,game.chatId,game.messageId,minesText(game,`✅ <b>Cash Out Success!</b>\nNet: <b>${fmt(payout-game.bet)}</b> ${COIN}`,true,payout),{reply_markup:minesKeyboard(game,true)}, game.userId);
 }
 
 async function expireGame(bot, gameId) {
@@ -289,14 +315,14 @@ async function expireGame(bot, gameId) {
     game.timeoutHandle=setTimeout(()=>expireGame(bot,gameId).catch(()=>{}),5000);
     return;
   }
-  return editByIds(bot,game.chatId,game.messageId,minesText(game,'⌛ Cash Out unlock မဖြစ်သေးခင် အချိန်ကုန်သွားလို့ bet refund ပြန်ပေးထားပါတယ်။',true,game.bet),{reply_markup:minesKeyboard(game,true)});
+  return editByIds(bot,game.chatId,game.messageId,minesText(game,'⌛ Time expired before Cash Out unlocked; bet refunded.',true,game.bet),{reply_markup:minesKeyboard(game,true)}, game.userId);
 }
 
 async function startMines(ctx, bot, parsed) {
   const options = replyOptions(ctx);
 
   if (!isGroupChat(ctx)) {
-    return replyHTML(ctx, 'ℹ️ <code>.mines</code> ကို group ထဲမှာပဲ သုံးနိုင်ပါတယ်။', options);
+    return replyHTML(ctx, 'ℹ️ This <code>.mines</code> command is only available in groups.', options);
   }
 
   const userId = ctx.from?.id;
@@ -328,25 +354,26 @@ async function startMines(ctx, bot, parsed) {
   }
 
   if (activeUsers.has(activeUserKey(chatId, userId))) {
-    return replyHTML(ctx, '⏳ သင့် Mines round လက်ရှိ run နေပါတယ်။ Cash Out သို့မဟုတ် Cancel လုပ်ပြီးမှ ထပ်စပါ။', options);
+    return replyHTML(ctx, '⏳ Your Mines round is already running. Cash Out or Cancel before starting another.', options);
   }
 
   if (activeGames.size >= MAX_ACTIVE) {
-    return replyHTML(ctx, '⛔ Mines game များနေပါတယ်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။', options);
+    return replyHTML(ctx, '⛔ Mines is busy. Please wait and try again.', options);
   }
 
   const cooldownSeconds = Math.max(1, Math.ceil(Number(MINES?.cooldownMs || 1200) / 1000));
   const cooldownLeft = checkCooldown(`mines:${userId}`, cooldownSeconds);
 
   if (cooldownLeft > 0) {
-    return replyHTML(ctx, `⏳ ခဏစောင့်ပါ… (${cooldownLeft}s)`, options);
+    return replyHTML(ctx, `⏳ Please wait… (${cooldownLeft}s)`, options);
   }
 
+  await require('../../services/i18nService').getPreferredLanguage(userId);
   const user = await getUser(userId);
-  const roundMultiplierConfig = multiplierConfig(await getMinesRtp().catch(() => DEFAULT_MULTIPLIER_RTP));
+  const multiplierConfigForRound = multiplierConfig(await getMinesRtp().catch(() => DEFAULT_MULTIPLIER_RTP));
 
   if (Number(user?.balance || 0) < bet) {
-    return replyHTML(ctx, '❌ Balance မလုံလောက်ပါ။', options);
+    return replyHTML(ctx, '❌ Insufficient balance.', options);
   }
 
   let betTaken = false;
@@ -372,10 +399,11 @@ async function startMines(ctx, bot, parsed) {
       user: ctx.from,
       bet,
       mineCount,
-      multiplierRtp: roundMultiplierConfig.rtp,
-      houseEdge: 1 - roundMultiplierConfig.rtp,
-      multiplierTables: roundMultiplierConfig.tables,
+      multiplierRtp: multiplierConfigForRound.rtp,
+      houseEdge: 1 - multiplierConfigForRound.rtp,
+      multiplierTables: multiplierConfigForRound.tables,
       minePositions: null,
+      firstSafeIndex: null,
       openedSafe: new Set(),
       explodedIndex: null,
       settled: false,
@@ -388,7 +416,7 @@ async function startMines(ctx, bot, parsed) {
       ctx,
       minesText(
         game,
-        `❔ Safe tile ကိုရွေးပါ။ ပထမ tile က safe ဖြစ်ပြီး safe tile တစ်ခုချင်းစီဖွင့်တိုင်း multiplier တိုးပါမယ်။ Cash Out က safe ${MIN_CASHOUT_SAFE_PICKS} ခုဖွင့်ပြီးမှပေါ်မယ်။`
+        `❔ Choose a safe tile. The first tile is guaranteed safe. Multiplier increases with every safe tile. Cash Out unlocks after ${MIN_CASHOUT_SAFE_PICKS} safe tiles.`
       ),
       {
         ...options,
@@ -399,6 +427,8 @@ async function startMines(ctx, bot, parsed) {
     if (!sent?.message_id) throw new Error('MINES_MESSAGE_FAILED');
 
     game.messageId = sent.message_id;
+    // Mine positions are generated on the first pick, excluding that pick,
+    // then remain fixed for the rest of the round.
     game.timeoutHandle = setTimeout(() => expireGame(bot, game.id).catch(() => {}), ACTION_TIMEOUT_MS);
     activeGames.set(game.id, game);
     activeUsers.set(activeUserKey(chatId, userId), game.id);
@@ -486,12 +516,9 @@ module.exports = (bot) => {
     try {
       if (action === 'CANCEL') {
         if (canCashOut(game)) {
-          await answerOnce('Cash Out unlock ဖြစ်ပြီးသားဆို Cash Out ပဲလုပ်လို့ရပါတယ်။', { show_alert: true });
+          await answerOnce('Cash Out is already unlocked; you can only cash out now.', { show_alert: true });
           return;
         }
-
-        clearGame(game.id);
-        game.settled = true;
 
         try {
           await treasuryPayToUser(game.userId, game.bet, {
@@ -500,21 +527,29 @@ module.exports = (bot) => {
             bet: game.bet,
             reason: game.openedSafe.size > 0 ? 'mines_cancel_before_cashout_unlock' : 'mines_cancel_before_pick',
           });
-        } catch (_) {}
+          game.settled = true;
+          clearGame(game.id);
+        } catch (refundErr) {
+          game.processing = false;
+          game.timeoutHandle = setTimeout(() => expireGame(bot, game.id).catch(() => {}), 5000);
+          await answerOnce('Refund မအောင်မြင်သေးပါ။ Retry လုပ်နေပါတယ်။', { show_alert: true });
+          return;
+        }
 
         await answerOnce('Cancelled & refunded.');
         return editByIds(
           bot,
           game.chatId,
           game.messageId,
-          minesText(game, '❌ Mines round cancelled. Bet refund ပြန်ပေးထားပါတယ်။', true, game.bet),
-          { reply_markup: minesKeyboard(game, true) }
+          minesText(game, '❌ Mines round cancelled. Bet refunded.', true, game.bet),
+          { reply_markup: minesKeyboard(game, true) },
+          game.userId
         );
       }
 
       if (action === 'CASH') {
         if (!canCashOut(game)) {
-          await answerOnce(`Safe tile အနည်းဆုံး ${MIN_CASHOUT_SAFE_PICKS} ခုဖွင့်ပြီးမှ Cash Out လုပ်ပါ။`, { show_alert: true });
+          await answerOnce(`At least ${MIN_CASHOUT_SAFE_PICKS} safe tiles must be opened before Cash Out.`, { show_alert: true });
           return;
         }
 
@@ -548,8 +583,9 @@ module.exports = (bot) => {
           bot,
           game.chatId,
           game.messageId,
-          minesText(game, `💥 <b>BOOM!</b> Mine ထိသွားပါပြီ။\nLost: <b>${fmt(game.bet)}</b> ${COIN}`, true, 0),
-          { reply_markup: minesKeyboard(game, true) }
+          minesText(game, `💥 <b>BOOM!</b> You hit a mine.\nLost: <b>${fmt(game.bet)}</b> ${COIN}`, true, 0),
+          { reply_markup: minesKeyboard(game, true) },
+          game.userId
         );
       }
 
@@ -564,29 +600,38 @@ module.exports = (bot) => {
       await answerOnce(`Safe! x${currentMultiplier(game).toFixed(2)}`);
 
       const note = canCashOut(game)
-        ? '✅ Safe tile ဖွင့်ပြီးပါပြီ။ ဆက်ရွေးမလား Cash Out လုပ်မလား ရွေးပါ။'
+        ? '✅ Safe tile opened. Choose whether to continue or Cash Out.'
         : game.openedSafe.size <= FIRST_SAFE_FREE_PICKS
-          ? `✅ First safe ဖွင့်ပြီးပါပြီ။ ဒီ free safe ကို multiplier ထဲမတွက်ပါ။ Cash Out ပေါ်ဖို့ safe ${MIN_CASHOUT_SAFE_PICKS} ခုလိုပါတယ်။`
-          : `✅ Safe tile ဖွင့်ပြီးပါပြီ။ Cash Out ပေါ်ဖို့ safe ${MIN_CASHOUT_SAFE_PICKS} ခုလိုပါတယ်။ ဆက်ရွေးပါ သို့မဟုတ် Cancel / Refund လုပ်နိုင်ပါတယ်။`;
+          ? `✅ Safe tile opened. Multiplier increases with every safe tile. Cash Out unlocks after ${MIN_CASHOUT_SAFE_PICKS} safe tiles.`
+          : `✅ Safe tile opened. At least ${MIN_CASHOUT_SAFE_PICKS} safe tiles must be opened before Cash Out. Continue, or choose Cancel / Refund.`;
 
       return editByIds(
         bot,
         game.chatId,
         game.messageId,
         minesText(game, note),
-        { reply_markup: minesKeyboard(game) }
+        { reply_markup: minesKeyboard(game) },
+        game.userId
       );
     } catch (err) {
       console.error('MINES_ACTION_ERROR:', err?.stack || err?.message || err);
 
       try {
-        await answerOnce('Telegram rate limit ဖြစ်နိုင်ပါတယ်။ ခဏစောင့်ပြီး ထပ်နှိပ်ပါ။');
+        const isCashout = action === 'CASH';
+        const notice = isCashout
+          ? '⚠️ Cash Out မအောင်မြင်သေးပါ။ Treasury balance ကိုစစ်ဆေးပြီး ထပ်ကြိုးစားပါ။'
+          : '⚠️ Telegram rate limit ဖြစ်နိုင်ပါတယ်။ ခဏစောင့်ပြီး ထပ်နှိပ်ပါ။';
+        const boardNote = isCashout
+          ? '⚠️ <b>Cash Out မအောင်မြင်ပါ။</b> Bet နဲ့ round ကို မပိတ်သေးပါ။ Treasury balance ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။'
+          : '⚠️ Telegram rate limit is active. Wait briefly and try again.';
+        await answerOnce(notice, { show_alert: isCashout });
         await editByIds(
           bot,
           game.chatId,
           game.messageId,
-          minesText(game, '⚠️ Telegram rate limit ဖြစ်နေပါတယ်။ ခဏစောင့်ပြီး ထပ်နှိပ်ပါ။'),
-          { reply_markup: minesKeyboard(game) }
+          minesText(game, boardNote),
+          { reply_markup: minesKeyboard(game) },
+          game.userId
         );
       } catch (editErr) {
         console.error('MINES_ACTION_NOTICE_FAILED:', editErr?.stack || editErr?.message || editErr);

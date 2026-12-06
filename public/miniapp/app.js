@@ -1,11 +1,41 @@
 (() => {
   const tg = window.Telegram?.WebApp,
     initData = tg?.initData || '',
-    CORE = '/miniapp/app-core.js?v=20261206',
+    CORE = '/miniapp/app-core.js?v=20261206-rps',
     esc = (v) =>
       String(v ?? '').replace(/[&<>\"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[m]),
     usr = () => tg?.initDataUnsafe?.user || {},
     api = (path, body) => window.api(path, body);
+  let currentLocale='en';const MINI_PHRASES=[
+['Home','my:ပင်မစာမျက်နှာ|cn:首页|jp:ホーム|kr:홈|fr:Accueil|ru:Главная|hi:होम|ar:الرئيسية'],
+['Games','my:ဂိမ်းများ|cn:游戏|jp:ゲーム|kr:게임|fr:Jeux|ru:Игры|hi:गेम्स|ar:الألعاب'],
+['Live','my:တိုက်ရိုက်|cn:实时|jp:ライブ|kr:라이브|fr:En direct|ru:Эфир|hi:लाइव|ar:مباشر'],
+['Tournament','my:ပြိုင်ပွဲ|cn:锦标赛|jp:トーナメント|kr:토너먼트|fr:Tournoi|ru:Турнир|hi:टूर्नामेंट|ar:البطولة'],
+['Leaderboard','my:အဆင့်စာရင်း|cn:排行榜|jp:ランキング|kr:순위표|fr:Classement|ru:Таблица лидеров|hi:लीडरबोर्ड|ar:لوحة المتصدرين'],
+['Wallet','my:ပိုက်ဆံအိတ်|cn:钱包|jp:ウォレット|kr:지갑|fr:Portefeuille|ru:Кошелёк|hi:वॉलेट|ar:المحفظة'],
+['History','my:မှတ်တမ်း|cn:记录|jp:履歴|kr:기록|fr:Historique|ru:История|hi:इतिहास|ar:السجل'],
+['Profile','my:ပရိုဖိုင်|cn:个人资料|jp:プロフィール|kr:프로필|fr:Profil|ru:Профиль|hi:प्रोफ़ाइल|ar:الملف الشخصي'],
+['VIP Club','my:VIP ကလပ်|cn:VIP俱乐部|jp:VIPクラブ|kr:VIP 클럽|fr:Club VIP|ru:VIP-клуб|hi:VIP क्लब|ar:نادي VIP'],
+['Referral','my:မိတ်ဆက်|cn:推荐|jp:紹介|kr:추천|fr:Parrainage|ru:Рефералы|hi:रेफ़रल|ar:الإحالة'],
+['Settings','my:ဆက်တင်များ|cn:设置|jp:設定|kr:설정|fr:Paramètres|ru:Настройки|hi:सेटिंग्स|ar:الإعدادات'],
+['Daily Bonus','my:နေ့စဉ်ဆု|cn:每日奖励|jp:デイリーボーナス|kr:일일 보너스|fr:Bonus quotidien|ru:Ежедневный бонус|hi:दैनिक बोनस|ar:المكافأة اليومية'],
+['Claim your reward','my:သင့်ဆုကို ရယူပါ|cn:领取奖励|jp:報酬を受け取る|kr:보상을 받으세요|fr:Récupérez votre récompense|ru:Получите награду|hi:अपना इनाम लें|ar:احصل على مكافأتك'],
+['PLAY NOW','my:ယခုကစားပါ|cn:立即游戏|jp:今すぐプレイ|kr:지금 플레이|fr:JOUER|ru:ИГРАТЬ|hi:अभी खेलें|ar:العب الآن'],
+['Explore Games','my:ဂိမ်းများကြည့်ရန်|cn:探索游戏|jp:ゲームを見る|kr:게임 탐색|fr:Explorer les jeux|ru:Обзор игр|hi:गेम देखें|ar:استكشف الألعاب'],
+['Popular Games','my:လူကြိုက်များသောဂိမ်းများ|cn:热门游戏|jp:人気のゲーム|kr:인기 게임|fr:Jeux populaires|ru:Популярные игры|hi:लोकप्रिय गेम|ar:الألعاب الشائعة'],
+['View All Games','my:ဂိမ်းအားလုံးကြည့်ရန်|cn:查看全部游戏|jp:すべてのゲーム|kr:모든 게임 보기|fr:Voir tous les jeux|ru:Все игры|hi:सभी गेम देखें|ar:عرض كل الألعاب'],
+['Balance','my:လက်ကျန်ငွေ|cn:余额|jp:残高|kr:잔액|fr:Solde|ru:Баланс|hi:बैलेंस|ar:الرصيد'],
+['Online','my:အွန်လိုင်း|cn:在线|jp:オンライン|kr:온라인|fr:En ligne|ru:В сети|hi:ऑनलाइन|ar:متصل'],
+['Search games, players, or events...','my:ဂိမ်း၊ ကစားသမား သို့မဟုတ် ပွဲများရှာရန်...|cn:搜索游戏、玩家或活动...|jp:ゲーム、プレイヤー、イベントを検索...|kr:게임, 플레이어 또는 이벤트 검색...|fr:Rechercher jeux, joueurs ou événements...|ru:Поиск игр, игроков или событий...|hi:गेम, खिलाड़ी या इवेंट खोजें...|ar:ابحث عن الألعاب أو اللاعبين أو الفعاليات...'],
+['No active round','my:လက်ရှိပွဲမရှိသေးပါ|cn:暂无进行中的回合|jp:進行中のラウンドはありません|kr:진행 중인 라운드 없음|fr:Aucun tour actif|ru:Нет активного раунда|hi:कोई सक्रिय राउंड नहीं|ar:لا توجد جولة نشطة'],
+['No game history yet','my:ဂိမ်းမှတ်တမ်း မရှိသေးပါ|cn:暂无游戏记录|jp:ゲーム履歴はまだありません|kr:아직 게임 기록이 없습니다|fr:Aucun historique de jeu|ru:Истории игр пока нет|hi:अभी कोई गेम इतिहास नहीं|ar:لا يوجد سجل ألعاب بعد'],
+['Free daily spin is available.','my:နေ့စဉ်အခမဲ့လှည့်ခွင့် ရရှိနိုင်ပါတယ်။|cn:每日免费旋转可用。|jp:デイリーフリースピンが利用できます。|kr:일일 무료 스핀이 가능합니다.|fr:Le tour gratuit quotidien est disponible.|ru:Ежедневный бесплатный спин доступен.|hi:दैनिक मुफ्त स्पिन उपलब्ध है।|ar:اللفة اليومية المجانية متاحة.'],
+['Free spin already claimed today.','my:ဒီနေ့ အခမဲ့လှည့်ခွင့် ရယူပြီးပါပြီ။|cn:今天的免费旋转已领取。|jp:本日の無料スピンは受取済みです。|kr:오늘 무료 스핀을 이미 받았습니다.|fr:Le tour gratuit du jour a déjà été réclamé.|ru:Бесплатный спин на сегодня уже получен.|hi:आज का मुफ्त स्पिन पहले ही लिया जा चुका है।|ar:تم استلام اللفة المجانية اليوم بالفعل.']
+];const MINI_TRANSLATION_SOURCE = new WeakMap();
+function miniTranslate(value,lang=currentLocale){let out=String(value??'');const pairs=MINI_PHRASES.map(([src,rest])=>{const vals={en:src};for(const part of rest.split('|')){const i=part.indexOf(':');if(i>0)vals[part.slice(0,i)]=part.slice(i+1)}return {src,vals}}).sort((a,b)=>Math.max(b.src.length,...Object.values(b.vals).map(x=>x.length))-Math.max(a.src.length,...Object.values(a.vals).map(x=>x.length)));for(const p of pairs){for(const v of Object.values(p.vals)){if(v&&v!==p.src)out=out.split(v).join(p.src)}}for(const p of pairs){const v=p.vals[lang]||p.src;if(v!==p.src)out=out.split(p.src).join(v)}return out}
+function applyStaticMiniTranslations(root=document.body){const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(p.tagName)||p.closest('[data-no-mini-translate]'))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);nodes.forEach(n=>{if(!MINI_TRANSLATION_SOURCE.has(n))MINI_TRANSLATION_SOURCE.set(n,n.nodeValue);const value=miniTranslate(MINI_TRANSLATION_SOURCE.get(n));if(n.nodeValue!==value)n.nodeValue=value});root.querySelectorAll?.('input[placeholder],button[aria-label]').forEach(el=>{for(const attr of ['placeholder','aria-label'])if(el.hasAttribute(attr)){const store=el.__miniTranslationSources||(el.__miniTranslationSources={});if(!(attr in store))store[attr]=el.getAttribute(attr);const value=miniTranslate(store[attr]);if(value!==el.getAttribute(attr))el.setAttribute(attr,value)}})}window.bikaTranslateText=miniTranslate;window.bikaSetLocale=lang=>{currentLocale=String(lang||'en').toLowerCase();document.documentElement.lang=currentLocale;document.documentElement.dir=currentLocale==='ar'?'rtl':'ltr';applyStaticMiniTranslations()};
+  function addCss(id,href){if(!document.getElementById(id)){let s=document.createElement('link');s.id=id;s.rel='stylesheet';s.href=href;document.head.appendChild(s)}}function css(){addCss('bika-reference-v41','/miniapp/bika-reference-v41.css?v=20261007-v60')}
+
   function finishSplash() {
     const splash = document.getElementById('bikaSplash');
     if (!splash || splash.classList.contains('is-leaving')) return;
@@ -39,11 +69,13 @@
   function openPage(title, html) {
     let p = page();
     p.style.display = 'block';
+    p.dataset.pageKey = title.toLowerCase();
     p.querySelector('#bnpTitle').textContent = title;
     p.querySelector('#bnpContent').innerHTML = html;
     p.classList.add('open');
     document.body.style.overflow = 'hidden';
     document.dispatchEvent(new Event('bika:page'));
+    applyStaticMiniTranslations(p);
     p.querySelectorAll('[data-page-back]').forEach((b) => (b.onclick = closePage));
   }
   function toast(msg) {
@@ -115,6 +147,7 @@
       try {
         const d = await api('/api/mini/wallet/transfer', { walletId: target.walletId, amount: amt });
         currentBalance = Number(d.senderBalance ?? currentBalance - amt);
+        setBalance(currentBalance);
         balanceEl.textContent = currentBalance.toLocaleString();
         status.textContent = 'Transfer successful ✓';
         toast(`${amt.toLocaleString()} balance ကို ပို့ပြီးပါပြီ။`);
@@ -228,20 +261,7 @@
         '</b></div></div>'
     );
   }
-  function games() {
-    openPage(
-      'Games',
-      '<div class="bnp-kicker">BIKA GAME LIBRARY</div><h2 class="bnp-heading">Choose a Game</h2><div class="games-page-grid"><div class="games-page-card"><strong>🚀 Rocket Crash</strong><span>Live multiplayer rounds</span><button data-game="crash">OPEN GAME</button></div><div class="games-page-card"><strong>🎰 Premium Slot</strong><span>Lucky reels and jackpot</span><button data-game="slot">OPEN GAME</button></div><div class="games-page-card"><strong>🃏 Web Blackjack</strong><span>Premium table experience</span><button data-game="blackjack">OPEN GAME</button></div><div class="games-page-card"><strong>🎴 Shan Koe Mee</strong><span>Professional card table</span><button data-game="shan">OPEN GAME</button></div><div class="games-page-card"><strong>🟡 Plinko</strong><span>Drop and multiply</span><button data-game="plinko">OPEN GAME</button></div><div class="games-page-card"><strong>🎡 Lucky Wheel</strong><span>Spin for daily rewards</span><button data-game="wheel">OPEN GAME</button></div><div class="games-page-card"><strong>💣 Web Mines</strong><span>Open gems and cash out safely</span><button data-game="mines">OPEN GAME</button></div></div>'
-    );
-    document.querySelectorAll('#bikaNavPage [data-game]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          let g = b.dataset.game;
-          closePage();
-          setTimeout(() => window.openPanel?.(g), 220);
-        })
-    );
-  }
+  function games(query=''){const q=String(query||'').trim().toLowerCase();const all=[['crash','🚀 Rocket Crash','Live multiplayer rounds','game-card-crash'],['slot','🎰 Premium Slot','Lucky reels and jackpot','game-card-slot'],['plinko','🟡 Plinko','Drop and multiply','game-card-plinko'],['wheel','🎡 Lucky Wheel','Spin for daily rewards','game-card-wheel'],['mines','💣 Web Mines','Open gems and cash out safely','game-card-mines']];const visible=all.filter(x=>!q||x.slice(1,3).join(' ').toLowerCase().includes(q));openPage('Games','<div class="bnp-kicker">BIKA GAME LIBRARY</div><h2 class="bnp-heading">Choose a Game</h2><label class="games-search-label" for="gamesSearchInput">SEARCH GAMES</label><input id="gamesSearchInput" class="wallet-input games-search-input" type="search" placeholder="Find a game..." value="'+esc(query)+'" autocomplete="off"><div class="games-search-meta" id="gamesSearchMeta">'+visible.length+' games available</div><div class="games-page-grid" id="gamesSearchGrid">'+visible.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('')+'</div><div class="games-search-empty" id="gamesSearchEmpty" '+(visible.length?'hidden':'')+'>No games match your search.</div>');const content=document.getElementById('bnpContent'),input=document.getElementById('gamesSearchInput'),grid=document.getElementById('gamesSearchGrid'),meta=document.getElementById('gamesSearchMeta'),empty=document.getElementById('gamesSearchEmpty');if(input){input.focus({preventScroll:true});input.oninput=()=>{const term=input.value.trim().toLowerCase();const matches=all.filter(x=>!term||x.slice(1,3).join(' ').toLowerCase().includes(term));grid.innerHTML=matches.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('');meta.textContent=matches.length+' games available';empty.hidden=matches.length>0;bindGameButtons()}}function bindGameButtons(){document.querySelectorAll('#bikaNavPage [data-game]').forEach(b=>b.onclick=()=>{let g=b.dataset.game;closePage();setTimeout(()=>window.openPanel?.(g),220)})}bindGameButtons()}
   function top() {
     let x = usr(),
       a = document.getElementById('avatarText'),
@@ -355,7 +375,7 @@
     setText('homeRocketPlayers', fmt(round.playerCount || players.length) + ' live players');
   }
   async function refreshHomeDashboard() {
-    if (!initData) return;
+    if (!initData || sessionError || !config) return;
     const results = await Promise.allSettled([
       api('/api/mini/me'),
       api('/api/mini/history', { game: 'all', limit: 8 }),
@@ -366,6 +386,7 @@
       daily = results[2];
     if (me.status === 'fulfilled') {
       const u = me.value.user || {};
+      if (u.language) window.bikaSetLocale(u.language);
       if (u.balance != null) {
         setBalance(u.balance);
         setText('balanceText', fmt(u.balance) + ' ' + coin());
@@ -455,7 +476,10 @@
       if (btn) btn.textContent = d.available ? 'OPEN FREE SPIN' : 'VIEW WHEEL';
     }
   }
+  function settings(){openPage(miniTranslate('Settings'),'<div class="bnp-kicker">BIKA PREFERENCES</div><h2 class="bnp-heading">Language</h2><section class="bnp-card wallet-card"><label class="wallet-label" for="miniLanguage">DISPLAY LANGUAGE</label><select id="miniLanguage" class="wallet-input"><option value="my">🇲🇲 မြန်မာ</option><option value="en">🇬🇧 English</option><option value="cn">🇨🇳 中文</option><option value="jp">🇯🇵 日本語</option><option value="kr">🇰🇷 한국어</option><option value="fr">🇫🇷 Français</option><option value="ru">🇷🇺 Русский</option><option value="hi">🇮🇳 हिन्दी</option><option value="ar">🇸🇦 العربية</option></select><div id="miniLanguageStatus" class="wallet-status"></div></section>');const select=document.getElementById('miniLanguage'),status=document.getElementById('miniLanguageStatus');select.value=currentLocale;select.onchange=async()=>{select.disabled=true;status.textContent='Saving…';try{await api('/api/mini/language',{language:select.value});currentLocale=select.value;window.bikaSetLocale(currentLocale);status.textContent=miniTranslate('Language saved',currentLocale);toast(status.textContent)}catch(e){status.textContent=e.message}finally{select.disabled=false}}}
+
   function boot() {
+    css();
     const pages = {
       games,
       wallet,
@@ -463,7 +487,7 @@
       history,
       profile,
       referral: () => toast('Referral is managed from the BIKA bot.'),
-      settings: () => toast('Settings are not exposed in the Mini App yet.'),
+      settings,
       telegram: () => {
         if (!config?.botUsername) return toast('Telegram bot link is unavailable.');
         const url = 'https://t.me/' + encodeURIComponent(config.botUsername);
@@ -472,22 +496,17 @@
       }
     };
     document.querySelectorAll('[data-nav]').forEach((button) => {
-      button.addEventListener('click', () => pages[button.dataset.nav]?.());
+      button.addEventListener('click', () => {
+        const name = button.dataset.nav;
+        const tab = name === 'transfer' ? 'wallet' : name;
+        document.querySelectorAll('.nav-tabs [data-b]').forEach(el => el.classList.toggle('active', el.dataset.b === tab));
+        pages[name]?.();
+      });
     });
-    const search = document.getElementById('gameSearch');
-    search?.addEventListener('input', () => {
-      if (!document.getElementById('home').classList.contains('active')) openPanel('home');
-      const query = search.value.trim().toLowerCase();
-      const tiles = [...document.querySelectorAll('#gameLibrary .game-tile')];
-      for (const tile of tiles) {
-        const matches = tile.querySelector('h3').textContent.toLowerCase().includes(query);
-        tile.classList.toggle('hidden', !matches);
-      }
-      document.getElementById('noGameMatches').classList.toggle(
-        'hidden',
-        tiles.some((tile) => !tile.classList.contains('hidden'))
-      );
-    });
+    document.querySelector('.nav-tabs [data-b="home"]')?.addEventListener('click', closePage);
+    const search = document.getElementById('globalGameSearch');
+    search?.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); games(search.value); } });
+    search?.addEventListener('search', () => { if (!search.value.trim()) { closePage(); window.openPanel?.('home'); } });
     top();
     if (!initData) {
       setText('homeRoundState', 'Open in Telegram');
@@ -519,4 +538,5 @@
     finishSplash();
   };
   document.head.appendChild(script);
+  const miniObserver=new MutationObserver(records=>{if(!window.bikaSetLocale)return;for(const record of records){for(const node of record.addedNodes){if(node.nodeType===Node.TEXT_NODE){const parent=node.parentElement;if(parent&&!/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(parent.tagName))applyStaticMiniTranslations(parent)}else if(node.nodeType===Node.ELEMENT_NODE)applyStaticMiniTranslations(node)}}});miniObserver.observe(document.body,{childList:true,subtree:true})
 })();

@@ -8,7 +8,9 @@ const { col, withRequiredTx } = require('../../config/database');
 const { logTx } = require('../../services/transactionService');
 const { getUser } = require('../../services/economyService');
 const { getTreasury } = require('../../services/treasuryService');
+const { getLanguage, t } = require('../../services/i18nService');
 const { replyHTML } = require('../../utils/telegram');
+const { getBotInfo } = require('../../config/bot');
 const { fmt, formatYangon } = require('../../utils/format');
 const {
   mentionHtml,
@@ -85,10 +87,11 @@ async function rollbackDailyFlag(userId, previousUser) {
   await userModel.collection().updateOne({ userId }, update);
 }
 
-module.exports = (bot) => {
-  async function dailyClaim(ctx) {
+async function dailyClaim(ctx) {
     const options = replyOptions(ctx);
-    if (!isGroupChat(ctx)) return replyHTML(ctx, 'ℹ️ <code>/dailyclaim</code> ကို group ထဲမှာပဲ သုံးနိုင်ပါတယ်။', options);
+    if (!ctx.chat || (!isGroupChat(ctx) && ctx.chat.type !== 'private')) {
+      return replyHTML(ctx, 'ℹ️ Daily reward ကို group သို့မဟုတ် DM ထဲမှာပဲ ယူနိုင်ပါတယ်။', options);
+    }
     const userId = ctx.from?.id;
     if (!userId) return;
     const now = new Date();
@@ -100,10 +103,11 @@ module.exports = (bot) => {
       await ensureDailyUserDocument(userId, now);
       const result = await withRequiredTx(async (session) => {
         const opts = { session };
-        const tx = col('transactions');
+        const tx = col('financial_settlements');
         const markerId = `__settlement:${settlementId}`;
         const existing = await tx.findOne({ _id: markerId }, opts);
-        if (existing) return { duplicate:true, amount:Number(existing.amount||amount), balance:Number(existing.balanceAfter||0) };
+        // A settlement marker proves today's payout already committed. Never report it as a new success.
+        if (existing) throw new Error('DAILY_ALREADY_CLAIMED');
 
         const claim = await userModel.collection().findOneAndUpdate(
           { userId, $or:[{lastDailyClaimAt:{$exists:false}},{lastDailyClaimAt:null},{lastDailyClaimAt:{$lt:today}}] },
@@ -130,20 +134,65 @@ module.exports = (bot) => {
         if (!userAfter) throw new Error('USER_CREDIT_FAILED');
 
         await logTx({ type:'daily_claim', fromUserId:'TREASURY', toUserId:userAfter.userId, amount, meta:{ idempotencyKey:markerId, claimDate:today.toISOString() }, balanceAfter:Number(userAfter.balance||0) }, opts);
-        await tx.insertOne({ _id:markerId, type:'daily_claim_settlement', userId:userAfter.userId, amount, balanceAfter:Number(userAfter.balance||0), createdAt:now }, opts);
-        return { duplicate:false, amount, balance:Number(userAfter.balance||0) };
+        const settlementMarker = { _id:markerId, type:'daily_claim_settlement', userId:userAfter.userId, amount, balanceAfter:Number(userAfter.balance||0), meta:{idempotencyKey:markerId}, createdAt:now };
+        await tx.insertOne(settlementMarker, opts);
+        await logTx(settlementMarker, opts);
+        return { amount, balance:Number(userAfter.balance||0) };
       });
 
-      if (result.duplicate) return replyHTML(ctx, dailySuccessText(ctx, result.amount, result.balance, now), options);
       return replyHTML(ctx, dailySuccessText(ctx, result.amount, result.balance, now), options);
     } catch (err) {
-      if (String(err?.message||err) === 'DAILY_ALREADY_CLAIMED') return replyHTML(ctx, '⏳ ဒီနေ့ claim လုပ်ပြီးပြီလေ! တစ်ရက် ဘယ်နှကြိမ်ယူချင်နေတာလဲ လစ်လစ် နောက်နေ့မှ ပြန်လုပ်', options);
+      if (String(err?.message||err) === 'DAILY_ALREADY_CLAIMED') { const user = await getUser(userId); return replyHTML(ctx, t(getLanguage(user), 'daily_done'), options); }
       if (String(err?.message||err) === 'TREASURY_INSUFFICIENT') return replyHTML(ctx, '🏦 ဘဏ်ငွေလက်ကျန် မလုံလောက်လို့ daily claim မပေးနိုင်သေးပါ။', options);
       if (String(err?.message||err) === 'MONGO_TRANSACTIONS_REQUIRED') return replyHTML(ctx, '⚠️ Database transaction support မရသေးလို့ daily claim မလုပ်နိုင်သေးပါ။', options);
       return replyHTML(ctx, '⚠️ Daily claim error ဖြစ်လို့ ပြန်စမ်းကြည့်ပါ။', options);
     }
   }
-  bot.command('dailyclaim', dailyClaim);
-  bot.command('daily', dailyClaim);
-  bot.hears(/^\.(dailyclaim|daily)\s*$/i, dailyClaim);
-};
+
+async function groupOnlyDailyClaim(ctx) {
+  if (!isGroupChat(ctx)) {
+    return replyHTML(
+      ctx,
+      'ℹ️ <code>/dailyclaim</code> ကို group ထဲမှာပဲ သုံးနိုင်ပါတယ်။',
+      replyOptions(ctx)
+    );
+  }
+
+  return dailyClaim(ctx);
+}
+
+async function dailyDotCommand(ctx) {
+  if (!isGroupChat(ctx)) return dailyClaim(ctx);
+
+  const username = String(getBotInfo()?.username || 'BikaGameBot').replace(/^@/, '');
+  const dmUrl = `https://t.me/${username}?start=daily`;
+
+  return replyHTML(
+    ctx,
+    '🎁 <b>Daily Reward</b>\n━━━━━━━━━━━━━━\n💬 Daily reward ကို Group ထဲမှာမယူနိုင်ပါ။ DM ထဲသို့ဝင်ပြီး <code>/daily</code> ပို့ကာ ယူပေးပါ။',
+    {
+      ...replyOptions(ctx),
+      reply_markup: {
+        inline_keyboard: [[
+          { text: '📩 DM မှာ /daily ယူမယ်', url: dmUrl, style: 'primary' },
+        ]],
+      },
+    }
+  );
+}
+
+async function dailySlashCommand(ctx) {
+  // A group slash command should behave like .daily and send the DM button.
+  if (isGroupChat(ctx)) return dailyDotCommand(ctx);
+  return dailyClaim(ctx);
+}
+
+function registerDailyCommands(bot) {
+  bot.command('dailyclaim', groupOnlyDailyClaim);
+  bot.command('daily', dailySlashCommand);
+  bot.hears(/^\.(dailyclaim)\s*$/i, groupOnlyDailyClaim);
+  bot.hears(/^\.(daily)\s*$/i, dailyDotCommand);
+}
+
+registerDailyCommands.claimDaily = dailyClaim;
+module.exports = registerDailyCommands;

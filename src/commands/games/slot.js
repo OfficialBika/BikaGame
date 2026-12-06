@@ -119,7 +119,8 @@ async function resolveSlotRtp(chatId, treasury) {
   };
 }
 
-function resultText(reels, bet, payout) {
+function resultText(reels, bet, payout, userId) {
+  const { translateCachedText } = require('../../services/i18nService');
   const net = payout - bet;
   const isJackpot = reels[0] === '7' && reels[1] === '7' && reels[2] === '7';
   const isTwoMatch = payout > 0 && engine.isAnyTwo(reels[0], reels[1], reels[2]);
@@ -127,11 +128,11 @@ function resultText(reels, bet, payout) {
   const headline =
     payout > 0
       ? isJackpot
-        ? '🏆 JACKPOT 777!'
+        ? translateCachedText(userId, '🏆 JACKPOT 777!')
         : isTwoMatch
-          ? '✅ TWO MATCH WIN'
-          : '✅ WIN'
-      : '❌ LOSE';
+          ? translateCachedText(userId, '✅ TWO MATCH WIN')
+          : translateCachedText(userId, '✅ WIN')
+      : translateCachedText(userId, '❌ LOSE');
 
   return (
     `${SLOT_EMOJI} <b>BIKA Pro Slot</b>\n` +
@@ -139,9 +140,9 @@ function resultText(reels, bet, payout) {
     `<pre>${engine.art(reels)}</pre>\n` +
     `━━━━━━━━━━━\n` +
     `<b>${headline}</b>\n` +
-    `Bet: <b>${fmt(bet)}</b> ${COIN}\n` +
-    `Payout: <b>${fmt(payout)}</b> ${COIN}\n` +
-    `Net: <b>${fmt(net)}</b> ${COIN}`
+    `${translateCachedText(userId, 'Bet:')} <b>${fmt(bet)}</b> ${COIN}\n` +
+    `${translateCachedText(userId, 'Payout:')} <b>${fmt(payout)}</b> ${COIN}\n` +
+    `${translateCachedText(userId, 'Net:')} <b>${fmt(net)}</b> ${COIN}`
   );
 }
 
@@ -160,7 +161,7 @@ module.exports = (bot) => {
     if (!Number.isInteger(bet) || bet <= 0) {
       return replyHTML(
         ctx,
-        '⚠️ Bet amount မမှန်ပါ။ Example: <code>.slot 1000</code>',
+        '⚠️ Invalid bet amount. Example: <code>.slot 1000</code>',
         options
       );
     }
@@ -192,7 +193,7 @@ module.exports = (bot) => {
     const cooldownLeft = checkCooldown(`slot:${userId}`, cooldownSeconds);
 
     if (cooldownLeft > 0) {
-      return replyHTML(ctx, `⏳ ခဏစောင့်ပါ… (${cooldownLeft}s)`, options);
+      return replyHTML(ctx, `⏳ Please wait… (${cooldownLeft}s)`, options);
     }
 
     activeSlots.add(userId);
@@ -203,17 +204,19 @@ module.exports = (bot) => {
     let sent = null;
 
     try {
-      // Fast visible response first.
-      // Expensive DB operations run after this message already appears.
+      // Send the rolling state once, wait 300ms, then edit once to the final result.
+      // No intermediate animation edits; financial settlement logic remains unchanged.
       sent = await replyHTML(
         ctx,
-        animationText(randomFrame(), `${START_ROLLING_EMOJI} Start Rolling...`),
+        animationText(randomFrame(), `${START_ROLLING_EMOJI} Rolling...`),
         options
       );
 
       if (!sent?.message_id) {
         throw new Error('SLOT_ANIMATION_MESSAGE_FAILED');
       }
+
+      await sleep(300);
 
       // DB work starts here after user already sees slot response.
       const user = await getUser(userId);
@@ -223,7 +226,8 @@ module.exports = (bot) => {
           bot,
           chatId,
           sent.message_id,
-          '⚠️ User data မတွေ့ပါ။ Bot ကို <code>/start</code> အရင်လုပ်ပါ။'
+          '⚠️ User data not found. Please run <code>/start</code> first.',
+          {}, userId
         );
       }
 
@@ -279,7 +283,7 @@ module.exports = (bot) => {
         const message = String(settlementErr?.message || '');
 
         if (message === 'USER_INSUFFICIENT') {
-          return editByIds(bot, chatId, sent.message_id, '❌ Balance မလုံလောက်ပါ။');
+          return editByIds(bot, chatId, sent.message_id, '❌ Insufficient balance.', {}, userId);
         }
 
         return editByIds(
@@ -290,19 +294,21 @@ module.exports = (bot) => {
             `━━━━━━━━━━━\n` +
             `<pre>${engine.art(finalReels)}</pre>\n` +
             `━━━━━━━━━━━\n` +
-            `⚠️ Settlement မအောင်မြင်လို့ ငွေစာရင်းကို atomic rollback လုပ်ထားပါတယ်။`
+            `⚠️ Settlement မအောင်မြင်လို့ ငွေစာရင်းကို atomic rollback လုပ်ထားပါတယ်။`,
+          {}, userId
         );
       }
 
       betTaken = false;
 
-      // Keep a brief visual pause without making every spin feel slow.
-      await sleep(300);
+      // Settlement is complete; show the final result without another
+      // artificial wait. The two animation edits above use 500 ms total.
       return editByIds(
         bot,
         chatId,
         sent.message_id,
-        resultText(finalReels, bet, payout)
+        resultText(finalReels, bet, payout, userId),
+        {}, userId
       );
     } catch (err) {
       // Settlement uses one Mongo transaction. If it throws before commit,
@@ -313,7 +319,8 @@ module.exports = (bot) => {
           bot,
           chatId,
           sent.message_id,
-          '⚠️ <b>Slot Error</b>\n━━━━━━━━━━━\nSettlement မအောင်မြင်ပါ။ ငွေစာရင်းကို atomic rollback လုပ်ထားပါတယ်။'
+          '⚠️ <b>Slot Error</b>\n━━━━━━━━━━━\nSettlement မအောင်မြင်ပါ။ ငွေစာရင်းကို atomic rollback လုပ်ထားပါတယ်။',
+          {}, userId
         );
       }
 
