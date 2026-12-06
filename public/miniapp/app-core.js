@@ -483,7 +483,7 @@ function startRocketRaf() {
   rafTimer = requestAnimationFrame(tick);
 }
 function syncVisualLifecycle() {
-  if (visualPanel('crash') && !sessionError) {
+  if (initData && visualPanel('crash') && !sessionError) {
     startRocketRaf();
     // SVG is the default on mobile/reduced-motion; enhanced rendering is lazy on desktop.
     if (!window.matchMedia('(max-width: 680px), (prefers-reduced-motion: reduce)').matches) {
@@ -498,7 +498,7 @@ function syncVisualLifecycle() {
     stopRocketRaf();
     rocketVisual?.setActive(false);
   }
-  if (visualPanel('wheel') && config?.wheel && !sessionError) {
+  if (initData && visualPanel('wheel') && config?.wheel && !sessionError) {
     loadWheel3D().then(instance => instance?.setActive(visualPanel('wheel') && !sessionError)).catch(() => null);
   } else wheel3D?.setActive(false);
 }

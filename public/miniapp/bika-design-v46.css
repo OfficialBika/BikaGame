@@ -5,7 +5,7 @@
   --ui-text:#f2f6fc;--ui-muted:#b0bed1;--ui-accent:#79dce6;--ui-focus:#b1f4f4;
   --ui-radius:16px;--ui-space:12px;
 }
-body.bika-v41,body:has(.v2-app){background:var(--ui-bg)!important;color:var(--ui-text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+body.bika-v41,body.bika-v2{background:var(--ui-bg)!important;color:var(--ui-text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
 body.bika-v41 .bg-layer,body.bika-v41 .bg-grid{display:none!important}
 body.bika-v41 .app-shell,body.bika-v41 .content-shell,.v2-app{min-width:0}
 body.bika-v41 .sidebar,body.bika-v41 .topbar,.v2-app .topbar{background:var(--ui-bg)!important;border-color:var(--ui-line)!important;box-shadow:none!important;backdrop-filter:none!important}
@@ -83,4 +83,17 @@ body.bika-v41 .splash-glow,body.bika-v41 .orb-ring{animation:none!important}
     animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;
   }
   /* Preserve scripted wheel spin transitions: result/pointer alignment must not be changed. */
+}
+
+/* Keep account pages legible and touch-friendly without changing action semantics. */
+body.bika-v41 #bikaNavPage{background:var(--ui-bg)!important;backdrop-filter:none!important}
+body.bika-v41 :is(.bnp-card,.bnp-stat,.profile-field){overflow-wrap:anywhere}
+body.bika-v41 :is(.bnp-back,.wallet-eye,.history-refresh,.games-page-card button){min-height:44px!important}
+body.bika-v41 .nav-tabs .tab{background-image:none!important}
+body.bika-v41 .nav-tabs .tab.active{background:#243b50!important}
+@media(max-width:680px){
+  body.bika-v41 .game-carousel{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;padding-inline:0!important}
+  body.bika-v41 .hero-actions{flex-wrap:wrap!important}
+  body.bika-v41 .bnp-action{min-height:44px!important;white-space:normal!important}
+  body.bika-v41 .wallet-input{max-width:100%;box-sizing:border-box}
 }
