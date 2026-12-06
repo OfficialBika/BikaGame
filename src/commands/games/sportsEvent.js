@@ -36,19 +36,24 @@ function isBotTaggedPost(root) {
   return hasBotMention || isChannelPost;
 }
 function eventCard(e) {
+  const outcomes = e.teams.map((team) =>
+    '<b>' + Number(team.odd).toFixed(2) + '×</b> <code>' + escHtml(team.alias) + '</code>'
+  ).join('   |   ');
+  const teams = e.teams.map((team) => '<b>' + escHtml(team.name) + '</b>').join('   |   ');
+  const examples = e.teams.map((team) => '<code>.bet ' + escHtml(team.alias) + ' 20000</code>');
   return [
     '🎯 <b>NEW EVENT START</b>','━━━━━━━━━━━━━━━━',
     '🏆 <b>' + escHtml(e.title) + '</b>','',
-    '📊 <b>' + Number(e.teams[0].odd).toFixed(2) + '×</b>   |   <b>' + Number(e.teams[1].odd).toFixed(2) + '×</b>',
-    '▫️ <b>' + escHtml(e.teams[0].name) + '</b> <code>' + escHtml(e.teams[0].alias) + '</code>   |   <b>' + escHtml(e.teams[1].name) + '</b> <code>' + escHtml(e.teams[1].alias) + '</code>','',
+    '📊 ' + outcomes,
+    '▫️ ' + teams,
+    ...(e.kickoffAt ? ['', '⏰ <b>ပွဲစချိန် - ' + formatDate(e.kickoffAt) + '</b>'] : []),
     '💰 <b>လောင်းကြေးထိုးနိုင်ပါပြီ</b>','',
     '📌 <b>လောင်းနည်း</b>',
-    '<code>.bet ' + escHtml(e.teams[0].alias) + ' 20000</code>',
-    '<code>.bet ' + escHtml(e.teams[1].alias) + ' 20000</code>','',
+    ...examples,'',
     '🟢 <b>BETTING OPEN</b>'
   ].join('\n');
 }
-function getUsage(){ return '❌ <b>Set Event Format မမှန်ပါ။</b>\n━━━━━━━━━━━━━━━━\n<code>/setevent Team A Vs Team B\n2× | 1.5×\nvan | pan</code>'; }
+function getUsage(){ return '❌ <b>Set Event Format မမှန်ပါ။</b>\n━━━━━━━━━━━━━━━━\n<code>/setevent Team A Vs Team B\n1.5× | 3× | 2.5×\nars | draw | liv\nDD/MM/YYYY hh:mm AM/PM</code>\n\n<i>Draw နဲ့ Auto StopBet အတွက် ပုံစံ ၄ ကြောင်းလုံး ထည့်ပါ။ ယခင် ၂-way ပုံစံ ၃ ကြောင်းကိုလည်း manual StopBet နဲ့ ဆက်သုံးနိုင်ပါတယ်။</i>'; }
 async function eventFromComment(ctx) {
   const root = getReplyRoot(ctx.message);
   if (!root?.message_id) return null;
@@ -89,7 +94,7 @@ module.exports = (bot) => {
     const parsed=parseSetEvent(ctx.message.text);
     if(!parsed) return replyHTML(ctx,getUsage(),replyOpts(ctx));
     if(await findActiveEventByThread(ctx.chat.id,root.message_id)) return replyHTML(ctx,'⚠️ <b>ဒီ Post မှာ Event တစ်ခု ရှိပြီးသားပါ။</b>',replyOpts(ctx));
-    const event=await createEvent({postChatId:String(root.chat?.id||ctx.chat.id),postMessageId:Number(root.message_id),commentChatId:String(ctx.chat.id),threadRootMessageId:Number(root.message_id),sourcePostText:String(root.text||root.caption||'').slice(0,4000),title:parsed.title,teams:parsed.teams});
+    const event=await createEvent({postChatId:String(root.chat?.id||ctx.chat.id),postMessageId:Number(root.message_id),commentChatId:String(ctx.chat.id),threadRootMessageId:Number(root.message_id),sourcePostText:String(root.text||root.caption||'').slice(0,4000),title:parsed.title,teams:parsed.teams,kickoffAt:parsed.kickoffAt});
     const sent=await replyHTML(ctx,eventCard(event),replyOpts(ctx));
     if(sent?.message_id) await events().updateOne({_id:event._id},{$set:{announcementMessageId:Number(sent.message_id),updatedAt:new Date()}});
     return sent;
@@ -100,7 +105,8 @@ module.exports = (bot) => {
     const event=await eventFromComment(ctx); if(!event) return;
     if(event.status!=='open') return replyHTML(ctx,'ℹ️ <b>Betting ပိတ်ထားပြီးသားပါ။</b>',replyOpts(ctx));
     await stopEvent(event);
-    return replyHTML(ctx,'🔒 <b>BETTING CLOSED</b>\n━━━━━━━━━━━━━━━━\n🏆 '+escHtml(event.title)+'\n\nလောင်းကြေးအသစ်များကို လက်မခံတော့ပါ။\n\n⏳ <b>Owner က .betwin van (or) pan နဲ့ အနိုင်အသင်း သတ်မှတ်နိုင်ပါပြီ။</b>',replyOpts(ctx));
+    const winnerCommands = event.teams.map(team => '<code>.betwin ' + escHtml(team.alias) + '</code>').join(' / ');
+    return replyHTML(ctx,'🔒 <b>BETTING CLOSED</b>\n━━━━━━━━━━━━━━━━\n🏆 '+escHtml(event.title)+'\n\nလောင်းကြေးအသစ်များကို လက်မခံတော့ပါ။\n\n⏳ <b>Owner က '+winnerCommands+' နဲ့ အနိုင်ရလဒ် သတ်မှတ်နိုင်ပါပြီ။</b>',replyOpts(ctx));
   });
 
   bot.hears(/^\.betwin\s+([a-z0-9_-]+)\s*$/i, async ctx => {
@@ -119,7 +125,7 @@ module.exports = (bot) => {
     const text=String(ctx.message?.text||'').trim();
     const parsed=parseBet(text);
     if(!parsed){ await removeIncoming(ctx); return; }
-    if(event.status!=='open'){ await removeIncoming(ctx); return replyHTML(ctx,'🔒 <b>BETTING ပိတ်ပြီးပါပြီ။</b>\nဒီထိုးကြေးကို လက်မခံတော့ပါ။',replyOpts(ctx)); }
+    if(event.status!=='open' || (event.kickoffAt && new Date(event.kickoffAt).getTime() <= Date.now())){ await removeIncoming(ctx); return replyHTML(ctx,'🔒 <b>BETTING ပိတ်ပြီးပါပြီ။</b>\nဒီထိုးကြေးကို လက်မခံတော့ပါ။',replyOpts(ctx)); }
     try {
       const existing=await bets().findOne({eventId:event._id,userId:Number(ctx.from.id)});
       if(existing){ await removeIncoming(ctx); return replyHTML(ctx,'⚠️ <b>သင် ထိုးကြေးတင်ပြီးပါပြီ။</b>\nပွဲပြီးအောင် စောင့်ပေးပါ။',replyOpts(ctx)); }
@@ -132,6 +138,7 @@ module.exports = (bot) => {
       if(m==='USER_INSUFFICIENT') return replyHTML(ctx,'❌ <b>Balance မလုံလောက်ပါ။</b>\nလက်ကျန်ငွေကို စစ်ပြီး ထပ်မံကြိုးစားပါ။',replyOpts(ctx));
       if(m==='INVALID_TEAM') return replyHTML(ctx,'❌ <b>အသင်း alias မမှန်ပါ။</b>\n'+event.teams.map(t=>'<code>'+escHtml(t.alias)+'</code> = '+escHtml(t.name)).join('\n'),replyOpts(ctx));
       if(m==='INVALID_AMOUNT') return replyHTML(ctx,'❌ <b>ထိုးကြေးပမာဏ မမှန်ပါ။</b>',replyOpts(ctx));
+      if(m==='BET_CLOSED') return replyHTML(ctx,'🔒 <b>Betting ပိတ်ပြီးပါပြီ။</b>\nဒီထိုးကြေးကို လက်မခံတော့ပါ။',replyOpts(ctx));
       return replyHTML(ctx,'⚠️ <b>Bet failed</b>\n<code>'+escHtml(m)+'</code>',replyOpts(ctx));
     }
   });

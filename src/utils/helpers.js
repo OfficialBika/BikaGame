@@ -19,11 +19,11 @@ const BOT_SLASH_COMMANDS = new Set([
 ]);
 
 const BOT_DOT_COMMANDS = new Set([
-  'slot','blackjack','bj','mines','crash','dice','shan','2d','twod','sports'
+  'slot','blackjack','bj','mines','crash','dice','shan','rps','2d','twod','sports'
 ]);
 
 function commandToken(text='') {
-  const token = String(text || '').trim().split(/\\s+/)[0] || '';
+  const token = String(text || '').trim().split(/\s+/)[0] || '';
   return token.replace(/^[/\.]/, '').split('@')[0].toLowerCase();
 }
 

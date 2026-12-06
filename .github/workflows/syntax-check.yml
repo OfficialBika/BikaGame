@@ -2,9 +2,9 @@ name: ci
 
 on:
   pull_request:
-    branches: [main, feat/mines-owner-rtp-control]
+    branches: [main, feat/db-two-bot, feat/rps-reply-duel]
   push:
-    branches: [main, feat/mines-owner-rtp-control]
+    branches: [main, feat/db-two-bot, feat/rps-reply-duel]
 
 jobs:
   javascript:
@@ -25,11 +25,41 @@ jobs:
       - name: Run project syntax check
         run: npm run check
 
+      - name: Run 2D payout configuration tests
+        run: npm run test:2d
+
       - name: Run Mines multiplier table tests
         run: node --test src/games/minesMultiplier.test.js
 
       - name: Run Mines RTP control tests
         run: node --test src/games/minesRtp.test.js
+
+      - name: Run Mines payout cap tests
+        run: node --test src/games/minesPayout.test.js
+
+      - name: Run sports auto-stop scheduler tests
+        run: node --test src/services/sportsEventAutoStopService.test.js
+
+      - name: Run sports event parser tests
+        run: node --test src/services/sportsEventService.test.js
+
+      - name: Run sports bet cutoff and draw tests
+        run: node --test src/services/sportsEventBetGuard.test.js
+
+      - name: Check Mini App v2 entry and authenticated integration
+        run: |
+          test -f public/miniapp/v2/index.html
+          test -f public/miniapp/v2/v2.css
+          test -f public/miniapp/v2/game-ui.css
+          test -f public/miniapp/v2/v2.js
+          node --check public/miniapp/v2/v2.js
+          grep -q "api('/api/mini/crash/status')" public/miniapp/v2/v2.js
+          grep -q "api('/api/mini/crash/bet'" public/miniapp/v2/v2.js
+          grep -q "api('/api/mini/crash/cashout')" public/miniapp/v2/v2.js
+          grep -q "X-Telegram-Init-Data" public/miniapp/v2/v2.js
+          node --check src/web/miniAppRoutes.js
+          grep -Fq '/miniapp/v2' src/web/miniAppRoutes.js
+          grep -Fq "path.join(publicDir, 'v2', 'index.html')" src/web/miniAppRoutes.js
 
       - name: Check public JavaScript syntax
         shell: bash
@@ -39,8 +69,27 @@ jobs:
 
       - name: Smoke-test pure game engines
         run: |
-          node -e "require('./src/games/slotEngine'); require('./src/games/blackjackEngine'); require('./src/games/diceEngine'); require('./src/games/shanEngine'); console.log('game engines OK')"
+          node -e "require('./src/games/slotEngine'); require('./src/games/blackjackEngine'); require('./src/games/diceEngine'); require('./src/games/shanEngine'); require('./src/games/rpsEngine'); console.log('game engines OK')"
+
+      - name: Run Rock Paper Scissors engine tests
+        run: node --test src/games/rpsEngine.test.js
+
+      - name: Run command recognition tests
+        run: node --test src/utils/helpers.test.js
+
+      - name: Run RPS session cleanup tests
+        run: node --test src/services/gameService.test.js
 
       - name: Verify critical middleware/modules load
         run: |
-          BOT_TOKEN=ci-test MONGO_URI=mongodb://127.0.0.1:27017/bika_ci OWNER_ID=1 node -e "require('./src/utils/helpers'); require('./src/middlewares/maintenance'); require('./src/middlewares/groupApproval'); require('./src/services/broadcastService'); require('./src/commands/admin/broadcast'); console.log('middleware/broadcast modules OK')"
+          BOT_TOKEN=ci-test MONGO_URI=mongodb://127.0.0.1:27017/bika_ci OWNER_ID=1 node -e "require('./src/utils/helpers'); require('./src/middlewares/maintenance'); require('./src/middlewares/groupApproval'); require('./src/services/broadcastService'); require('./src/commands/admin/broadcast'); require('./src/handlers/callbackHandler'); require('./src/commands/games/rps'); console.log('middleware/game modules OK')"
+
+      - name: Verify DB1 cleanup script syntax
+        run: node --check scripts/clear-db1-transactions.js
+
+      - name: Verify transaction history migration script syntax
+        run: node --check scripts/migrate-transaction-history.js
+
+      - name: Verify DB2 history modules load
+        run: |
+          BOT_TOKEN=ci-test MONGO_URI=mongodb://127.0.0.1:27017/bika_ci MONGO_URI_2=mongodb://127.0.0.1:27018/bika_ci_history DB_TWO_ENABLED=true DB_TWO_NAME=bika_ci_history OWNER_ID=1 node -e "require('./src/config/database'); require('./src/services/webBetHistoryService'); require('./src/services/gameHistoryRetentionService'); require('./src/services/transactionService'); console.log('DB2 history modules OK')"

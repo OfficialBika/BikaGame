@@ -119,6 +119,14 @@ module.exports = function registerMiniAppRoutes(app, options = {}) {
   startWebCrashLoop();
   const publicDir = options.publicDir || path.join(process.cwd(), 'public', 'miniapp');
 
+  // Serve v2 assets through the authenticated backend web service. Keep v1 route untouched.
+  app.get(['/miniapp/v2', '/miniapp/v2/'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    return res.sendFile(path.join(publicDir, 'v2', 'index.html'));
+  });
+
   app.get(['/miniapp', '/miniapp/'], (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
@@ -212,6 +220,7 @@ module.exports = function registerMiniAppRoutes(app, options = {}) {
           totalWon: Number(doc.totalWon || 0),
           totalLost: Number(doc.totalLost || 0),
           isVip: !!doc.isVip,
+          language: doc.language || 'en',
         },
       });
     } catch (err) {
@@ -219,6 +228,24 @@ module.exports = function registerMiniAppRoutes(app, options = {}) {
     }
   });
 
+
+  app.post('/api/mini/language', authMiddleware, async (req, res) => {
+    try {
+      const languageService = require('../services/i18nService');
+      const language = languageService.normalizeLanguage(req.body?.language);
+      if (!language) return res.status(400).json({ ok: false, message: 'Invalid language.' });
+      const tgUser = normalizeTelegramUser(req.telegramUser);
+      const doc = await ensureUser(tgUser);
+      await require('../models/userModel').collection().updateOne(
+        { _id: doc._id },
+        { $set: { language, updatedAt: new Date() } },
+      );
+      languageService.rememberLanguage(tgUser.id, language);
+      return res.json({ ok: true, language });
+    } catch (err) {
+      return sendError(res, err);
+    }
+  });
 
   app.post('/api/mini/history', authMiddleware, async (req, res) => {
     try {

@@ -1,12 +1,13 @@
 module.exports = {
   COIN: '$',
-  HOUSE_CUT_PERCENT: 0.02,
+  HOUSE_CUT_PERCENT: 0.01,
   START_BONUS: Number(process.env.START_BONUS || 10000),
   DAILY_MIN: Number(process.env.DAILY_MIN || 5000),
   DAILY_MAX: Number(process.env.DAILY_MAX || 50000),
   SLOT: { minBet: 50, maxBet: 15000, cooldownMs: 700, capPercent: 0.30, maxActive: 10 },
   DICE: { minBet: 10, maxBet: 99990000, timeoutMs: 60000, maxActive: 5 },
   SHAN: { minBet: 10, maxBet: 99900000, timeoutMs: 60000, maxActive: 5 },
+  RPS: { minBet: 10, maxBet: 500000, timeoutMs: 60000, maxActive: 5 },
   BLACKJACK: { minBet: 50, maxBet: 300000, cooldownMs: 1500 },
   MINES: {
     minBet: Number(process.env.MINES_MIN_BET || 50),
@@ -15,11 +16,11 @@ module.exports = {
     actionTimeoutMs: Number(process.env.MINES_ACTION_TIMEOUT_MS || 150000),
     boardSize: 5,
     defaultMines: Number(process.env.MINES_DEFAULT_COUNT || 5),
-    minCashoutSafePicks: Number(process.env.MINES_MIN_CASHOUT_SAFE_PICKS || 4),
-    allowedMines: [5, 7, 9, 10],
+    minCashoutSafePicks: Number(process.env.MINES_MIN_CASHOUT_SAFE_PICKS || 2),
+    allowedMines: [3, 5, 7, 9, 10],
     maxActive: Number(process.env.MINES_MAX_ACTIVE || 30),
     capPercent: Number(process.env.MINES_CAP_PERCENT || 0.10),
-    // Mines multiplier tables default to 95% RTP; owner can change it via DM commands.
+    // Mines multiplier tables target 95% RTP (5% theoretical house edge).
     multiplierRtp: Number(process.env.MINES_MULTIPLIER_RTP || 0.95),
     firstSafeFreePicks: Number(process.env.MINES_FIRST_SAFE_FREE_PICKS || 1),
   },
