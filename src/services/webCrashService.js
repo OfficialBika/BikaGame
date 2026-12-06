@@ -245,7 +245,7 @@ function advanceRoom(room, now = Date.now()) {
   if (!round) return null;
 
   if (round.state === 'betting' && now >= round.bettingEndsAtMs) {
-    closeBettingRound(room).catch((err) => console.error('WEB_CRASH_AUTOCLOSE_FAILED:', err?.stack || err?.message || err));
+    launchRound(room);
     return round;
   }
 
@@ -329,7 +329,7 @@ function getRoom(roomId = DEFAULT_ROOM_ID) {
     rooms.set(key, room);
   }
 
-  if (!room.round) scheduleNextRound(room, 0);
+  if (!room.round && !room.timers.size) scheduleNextRound(room, 0);
   advanceRoom(room);
   return room;
 }
@@ -378,26 +378,26 @@ function startBettingRound(room) {
     createdAt: new Date().toISOString(),
   };
 
-  setRoomTimer(room, () => closeBettingRound(room).catch((err) => {
-    console.error('WEB_CRASH_CLOSE_FAILED:', err?.stack || err?.message || err);
-    finishRound(room, 'error');
-  }), BET_SECONDS * 1000);
+  setRoomTimer(room, () => launchRound(room), BET_SECONDS * 1000);
+}
+
+function launchRound(room) {
+  const round = room.round;
+  closeBettingRound(room).catch(err => {
+    console.error('WEB_CRASH_CLOSE_FAILED:', err.message);
+    if (room.round === round) finishRound(room, 'error');
+  });
 }
 
 async function closeBettingRound(room) {
   const round = room.round;
-  if (!round || round.state !== 'betting') return;
+  if (!round || round.state !== 'betting' || round.closing) return;
+  // A bet accepted before the deadline must finish debiting before the round launches.
+  if (round.pendingBets.size) return;
+  round.closing = true;
   clearRoomTimers(room);
 
-  if (!round.players.size) {
-    round.state = 'no_bets';
-    round.endedAtMs = Date.now();
-    room.lastRound = snapshotRound(round);
-    room.round = null;
-    return scheduleNextRound(room, NEXT_ROUND_DELAY_MS);
-  }
-
-  const treasury = await getTreasury();
+  const treasury = await getTreasury().catch(() => null);
   const rocketRtp = await getRocketRtp();
   const now = Date.now();
   round.rocketRtp = rocketRtp;
@@ -409,11 +409,12 @@ async function closeBettingRound(room) {
   round.crashAtMs = now + round.crashDurationMs;
   round.state = 'running';
 
-  // A timer is kept only as a safety net. Status/cashout also computes from Date.now(), so the UI cannot freeze.
-  setRoomTimer(room, () => {
-    advanceRoom(room);
-    if (room.round === round && round.state === 'running') finishRound(room, 'crashed');
-  }, round.crashDurationMs + 50);
+  scheduleCrashEnd(room, round);
+}
+
+function scheduleCrashEnd(room, round) {
+  clearRoomTimers(room);
+  setRoomTimer(room, () => advanceRoom(room), Math.max(0, round.crashAtMs - Date.now()) + 50);
 }
 
 function finishRound(room, result = 'crashed') {
@@ -422,8 +423,10 @@ function finishRound(room, result = 'crashed') {
 
   clearRoomTimers(room);
   round.state = result === 'error' ? 'error' : 'crashed';
-  round.endedAtMs = Date.now();
+  round.endedAtMs ??= Date.now();
   round.currentMultiplier = round2(currentTarget(round) || round.currentMultiplier || 1);
+  // A cashout accepted before the crash can still be committing its payout.
+  if ([...round.players.values()].some(player => player.cashingOut)) return;
   pushHistory(room, round);
 
   for (const player of round.players?.values?.() || []) {
@@ -585,9 +588,9 @@ async function placeWebCrashBet({ userId, user, bet, roomId = DEFAULT_ROOM_ID })
   const room = getRoom(roomId);
   advanceRoom(room);
   const round = room.round;
-  if (!round || round.state !== 'betting') throw new Error('NOT_BETTING');
+  if (!round || round.state !== 'betting' || round.closing || Date.now() >= round.bettingEndsAtMs) throw new Error('NOT_BETTING');
   if (round.players.has(finalUserId) || round.pendingBets.has(finalUserId)) throw new Error('ALREADY_BET');
-  if (round.players.size >= MAX_PLAYERS) throw new Error('ROUND_FULL');
+  if (round.players.size + round.pendingBets.size >= MAX_PLAYERS) throw new Error('ROUND_FULL');
 
   round.pendingBets.add(finalUserId);
 
@@ -628,6 +631,7 @@ async function placeWebCrashBet({ userId, user, bet, roomId = DEFAULT_ROOM_ID })
     };
   } finally {
     round.pendingBets.delete(finalUserId);
+    if (room.round === round && Date.now() >= round.bettingEndsAtMs) launchRound(room);
   }
 }
 
@@ -691,20 +695,16 @@ async function cashoutWebCrash({ userId, roomId = DEFAULT_ROOM_ID }) {
       meta: { roomId: room.roomId, roundId: round.id, shownMultiplier: round.currentMultiplier, rawPayout, rocketRtp: round.rocketRtp || null },
     });
 
-    if (allPlayersCashedOut(round) && !round.hypeMode && !round.hypeDecided) {
+    if (room.round === round && round.state === 'running' && allPlayersCashedOut(round) && !round.hypeMode && !round.hypeDecided) {
       round.hypeDecided = true;
       if (shouldStartHype(room)) {
-        clearRoomTimers(room);
         round.hypeMode = true;
         round.hypeTarget = generateHypeTarget();
         round.multiplierFrom = Math.max(round.currentMultiplier, MIN_CASHOUT_MULTIPLIER);
         round.startedAtMs = Date.now();
         round.crashDurationMs = hypeDurationMs(round.multiplierFrom, round.hypeTarget);
         round.crashAtMs = round.startedAtMs + round.crashDurationMs;
-        setRoomTimer(room, () => {
-          advanceRoom(room);
-          if (room.round === round && round.state === 'running') finishRound(room, 'crashed');
-        }, round.crashDurationMs + 50);
+        scheduleCrashEnd(room, round);
       }
       // Most all-cashout rounds keep the original crash point and do not jump to big hype.
     }
@@ -719,6 +719,7 @@ async function cashoutWebCrash({ userId, roomId = DEFAULT_ROOM_ID }) {
     };
   } finally {
     player.cashingOut = false;
+    if (room.round === round && round.state === 'crashed') finishRound(room);
   }
 }
 

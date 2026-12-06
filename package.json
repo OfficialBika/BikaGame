@@ -6,12 +6,13 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "check": "node --check index.js && find src -name '*.js' -print0 | xargs -0 -n1 node --check",
+    "check": "node --check index.js && find src public tgcloud -name '*.js' ! -name 'rocket-pixi-v1.js' ! -name 'wheel-three-v1.js' -print0 | xargs -0 -n1 node --check && node --input-type=module --check < public/miniapp/rocket-pixi-v1.js && node --input-type=module --check < public/miniapp/wheel-three-v1.js",
     "migrate:transaction-history": "node scripts/migrate-transaction-history.js",
     "cleanup:game-history": "node scripts/cleanup-game-history.js",
     "clear:db1-transactions": "node scripts/clear-db1-transactions.js",
     "db:storage": "node scripts/db-storage-report.js",
-    "test:2d": "node --test src/services/twoDService.test.js"
+    "test:2d": "node --test src/services/twoDService.test.js",
+    "test": "node --test src/games/*.test.js test/*.test.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

@@ -7,6 +7,7 @@ const { getWebGameRtp } = require('./webGameRtpService');
 const { recordWebGameHistory } = require('./webBetHistoryService');
 
 const activeGames = new Map();
+const startingUsers = new Set();
 const BOARD_SIZE = 5;
 const TOTAL_CELLS = BOARD_SIZE * BOARD_SIZE;
 const MIN_BET = Math.max(1, Number(process.env.WEB_MINES_MIN_BET || 50));
@@ -35,9 +36,7 @@ function cleanupExpired() {
   const now = Date.now();
   for (const game of activeGames.values()) {
     if (game.state === 'playing' && now - Number(game.createdAtMs || now) > TTL_MS && !game.expiring) {
-      game.expiring = true;
       expireMinesGame(game).catch((err) => {
-        game.expiring = false;
         console.error('WEB_MINES_EXPIRE_FAILED:', err?.message || err);
       });
     }
@@ -46,7 +45,8 @@ function cleanupExpired() {
 
 async function expireMinesGame(game) {
   if (!game || ['lost', 'cashed_out', 'expired'].includes(game.state)) return;
-  if (game.processing) { game.expiring = false; return; }
+  if (game.processing || game.expiring) return;
+  game.expiring = true;
   try {
     await treasuryPayToUser(game.userId, game.bet, {
       type: 'web_mines_refund',
@@ -132,6 +132,7 @@ function publicGame(game, extra = {}) {
     bet: game.bet,
     mineCount: game.mineCount,
     boardSize: BOARD_SIZE,
+    expiresAtMs: game.createdAtMs + TTL_MS,
     safeOpened: game.openedSafe.size,
     minCashoutSafe: MIN_CASHOUT_SAFE,
     multiplier: m,
@@ -154,37 +155,42 @@ async function startWebMines({ userId, bet }) {
     throw err;
   }
 
-  if (activeGames.has(finalUserId)) throw new Error('MINES_ACTIVE');
+  if (activeGames.has(finalUserId) || startingUsers.has(finalUserId)) throw new Error('MINES_ACTIVE');
 
-  const user = await getUser(finalUserId);
-  if (!user) throw new Error('USER_NOT_FOUND');
-  if (Number(user.balance || 0) < amount) throw new Error('USER_INSUFFICIENT');
+  startingUsers.add(finalUserId);
+  try {
+    const user = await getUser(finalUserId);
+    if (!user) throw new Error('USER_NOT_FOUND');
+    if (Number(user.balance || 0) < amount) throw new Error('USER_INSUFFICIENT');
 
-  const gameId = makeId();
-  await userPayToTreasury(finalUserId, amount, {
-    type: 'web_mines_bet', source: 'miniapp_mines', mines: DEFAULT_MINES,
-    gameId, idempotencyKey: `${gameId}:bet`,
-  });
+    const gameId = makeId();
+    await userPayToTreasury(finalUserId, amount, {
+      type: 'web_mines_bet', source: 'miniapp_mines', mines: DEFAULT_MINES,
+      gameId, idempotencyKey: `${gameId}:bet`,
+    });
 
-  const game = {
-    id: gameId,
-    userId: finalUserId,
-    bet: amount,
-    mineCount: DEFAULT_MINES,
-    rtp: await getWebGameRtp('mines'),
-    state: 'playing',
-    openedSafe: new Set(),
-    minePositions: null,
-    explodedIndex: null,
-    createdAtMs: Date.now(),
-    processing: null,
-    expiring: false,
-  };
+    const game = {
+      id: gameId,
+      userId: finalUserId,
+      bet: amount,
+      mineCount: DEFAULT_MINES,
+      rtp: await getWebGameRtp('mines'),
+      state: 'playing',
+      openedSafe: new Set(),
+      minePositions: null,
+      explodedIndex: null,
+      createdAtMs: Date.now(),
+      processing: null,
+      expiring: false,
+    };
 
-  activeGames.set(finalUserId, game);
-  game.expiryTimer = setTimeout(() => expireMinesGame(game).catch((err) => console.error('WEB_MINES_EXPIRE_TIMER_FAILED:', err?.message || err)), TTL_MS + 25);
-  const updated = await getUser(finalUserId);
-  return { ok: true, balance: Number(updated?.balance || 0), game: publicGame(game) };
+    activeGames.set(finalUserId, game);
+    game.expiryTimer = setTimeout(() => expireMinesGame(game).catch((err) => console.error('WEB_MINES_EXPIRE_TIMER_FAILED:', err?.message || err)), TTL_MS + 25);
+    const updated = await getUser(finalUserId);
+    return { ok: true, balance: Number(updated?.balance || 0), game: publicGame(game) };
+  } finally {
+    startingUsers.delete(finalUserId);
+  }
 }
 
 async function getWebMinesStatus(userId) {
@@ -201,6 +207,7 @@ async function openWebMinesTile({ userId, index }) {
   const cell = Number(index);
   const game = activeGames.get(finalUserId);
   if (!game || game.state !== 'playing') throw new Error('NO_ACTIVE_MINES');
+  if (game.processing || game.expiring) throw new Error(game.expiring ? 'MINES_EXPIRING' : 'MINES_CASHOUT_PROCESSING');
   if (!Number.isInteger(cell) || cell < 0 || cell >= TOTAL_CELLS) throw new Error('INVALID_TILE');
   if (game.openedSafe.has(cell)) throw new Error('TILE_OPENED');
 
@@ -208,6 +215,7 @@ async function openWebMinesTile({ userId, index }) {
 
   if (game.minePositions.has(cell)) {
     game.state = 'lost';
+    clearTimeout(game.expiryTimer);
     game.explodedIndex = cell;
     activeGames.delete(finalUserId);
     await recordWebGameHistory({

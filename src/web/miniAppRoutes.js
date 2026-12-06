@@ -49,6 +49,8 @@ function sendError(res, err) {
     CASHOUT_PROCESSING: [429, 'Cash Out processing...'],
     CRASHED: [400, 'Crash ဖြစ်သွားပါပြီ။'],
     MINES_ACTIVE: [400, 'Mines round လက်ရှိ run နေပါတယ်။ Cash Out သို့မဟုတ် mine ထိပြီးမှ အသစ်စပါ။'],
+    MINES_EXPIRING: [409, 'This round is expiring. Please wait for the refund.'],
+    MINES_CASHOUT_PROCESSING: [409, 'Cashout is processing.'],
     NO_ACTIVE_MINES: [400, 'Active Mines round မရှိပါ။'],
     INVALID_TILE: [400, 'Tile မမှန်ပါ။'],
     TILE_OPENED: [400, 'ဒီ tile ကိုဖွင့်ပြီးသားပါ။'],

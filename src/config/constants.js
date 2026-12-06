@@ -1,5 +1,5 @@
 module.exports = {
-  COIN: '$',
+  COIN: process.env.COIN || '$',
   HOUSE_CUT_PERCENT: 0.01,
   START_BONUS: Number(process.env.START_BONUS || 10000),
   DAILY_MIN: Number(process.env.DAILY_MIN || 5000),

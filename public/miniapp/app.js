@@ -1,4 +1,12 @@
-(()=>{const tg=window.Telegram?.WebApp,initData=tg?.initData||'';let currentLocale='en';const MINI_PHRASES=[
+(() => {
+  const tg = window.Telegram?.WebApp,
+    initData = tg?.initData || '',
+    CORE = '/miniapp/app-core.js?v=20261206-rps',
+    esc = (v) =>
+      String(v ?? '').replace(/[&<>\"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[m]),
+    usr = () => tg?.initDataUnsafe?.user || {},
+    api = (path, body) => window.api(path, body);
+  let currentLocale='en';const MINI_PHRASES=[
 ['Home','my:ပင်မစာမျက်နှာ|cn:首页|jp:ホーム|kr:홈|fr:Accueil|ru:Главная|hi:होम|ar:الرئيسية'],
 ['Games','my:ဂိမ်းများ|cn:游戏|jp:ゲーム|kr:게임|fr:Jeux|ru:Игры|hi:गेम्स|ar:الألعاب'],
 ['Live','my:တိုက်ရိုက်|cn:实时|jp:ライブ|kr:라이브|fr:En direct|ru:Эфир|hi:लाइव|ar:مباشر'],
@@ -25,90 +33,510 @@
 ['Free spin already claimed today.','my:ဒီနေ့ အခမဲ့လှည့်ခွင့် ရယူပြီးပါပြီ။|cn:今天的免费旋转已领取。|jp:本日の無料スピンは受取済みです。|kr:오늘 무료 스핀을 이미 받았습니다.|fr:Le tour gratuit du jour a déjà été réclamé.|ru:Бесплатный спин на сегодня уже получен.|hi:आज का मुफ्त स्पिन पहले ही लिया जा चुका है।|ar:تم استلام اللفة المجانية اليوم بالفعل.']
 ];const MINI_TRANSLATION_SOURCE = new WeakMap();
 function miniTranslate(value,lang=currentLocale){let out=String(value??'');const pairs=MINI_PHRASES.map(([src,rest])=>{const vals={en:src};for(const part of rest.split('|')){const i=part.indexOf(':');if(i>0)vals[part.slice(0,i)]=part.slice(i+1)}return {src,vals}}).sort((a,b)=>Math.max(b.src.length,...Object.values(b.vals).map(x=>x.length))-Math.max(a.src.length,...Object.values(a.vals).map(x=>x.length)));for(const p of pairs){for(const v of Object.values(p.vals)){if(v&&v!==p.src)out=out.split(v).join(p.src)}}for(const p of pairs){const v=p.vals[lang]||p.src;if(v!==p.src)out=out.split(p.src).join(v)}return out}
-function applyStaticMiniTranslations(root=document.body){const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(p.tagName)||p.closest('[data-no-mini-translate]'))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);nodes.forEach(n=>{if(!MINI_TRANSLATION_SOURCE.has(n))MINI_TRANSLATION_SOURCE.set(n,n.nodeValue);const value=miniTranslate(MINI_TRANSLATION_SOURCE.get(n));if(n.nodeValue!==value)n.nodeValue=value});root.querySelectorAll?.('input[placeholder],button[aria-label]').forEach(el=>{for(const attr of ['placeholder','aria-label'])if(el.hasAttribute(attr)){const store=el.__miniTranslationSources||(el.__miniTranslationSources={});if(!(attr in store))store[attr]=el.getAttribute(attr);const value=miniTranslate(store[attr]);if(value!==el.getAttribute(attr))el.setAttribute(attr,value)}})}window.bikaTranslateText=miniTranslate;window.bikaSetLocale=lang=>{currentLocale=String(lang||'en').toLowerCase();document.documentElement.lang=currentLocale;document.documentElement.dir=currentLocale==='ar'?'rtl':'ltr';applyStaticMiniTranslations()};const CORE='/miniapp/app-core.js?v=20261119-v56',esc=v=>String(v??'').replace(/[&<>\"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[m])),usr=()=>tg?.initDataUnsafe?.user||{},api=async(path,body={})=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:JSON.stringify(body)}),d=await r.json();if(!r.ok||d.ok===false)throw new Error(d.message||d.error||'Request failed');return d};function addCss(id,href){if(!document.getElementById(id)){let s=document.createElement('link');s.id=id;s.rel='stylesheet';s.href=href;document.head.appendChild(s)}}function finishSplash(){const splash=document.getElementById('bikaSplash');if(!splash||splash.classList.contains('is-leaving'))return;document.body.classList.add('bika-app-ready');setTimeout(()=>{splash.classList.add('is-leaving');document.body.classList.remove('bika-splash-lock');setTimeout(()=>splash.remove(),520)},480)}function css(){addCss('bika-reference-v41','/miniapp/bika-reference-v41.css?v=20261007-v60')}function page(){let p=document.getElementById('bikaNavPage');if(p)return p;p=document.createElement('div');p.id='bikaNavPage';p.innerHTML='<div class="bnp-shell"><header class="bnp-top"><button class="bnp-back" id="bnpBack" aria-label="Back">‹</button><div class="bnp-title"><small>BIKA PREMIUM</small><h1 id="bnpTitle">Page</h1></div></header><main class="bnp-content" id="bnpContent"></main></div>';document.body.appendChild(p);p.querySelector('#bnpBack').onclick=closePage;return p}function closePage(){let p=document.getElementById('bikaNavPage');if(!p)return;p.classList.remove('open');document.body.style.overflow='';setTimeout(()=>{if(!p.classList.contains('open'))p.style.display='none'},260)}function openPage(title,html){let p=page();p.style.display='block';p.querySelector('#bnpTitle').textContent=title;p.querySelector('#bnpContent').innerHTML=html;p.classList.add('open');document.body.style.overflow='hidden';p.querySelectorAll('[data-page-back]').forEach(b=>b.onclick=closePage)}function toast(msg){try{tg?.showPopup?.({title:'Bika Wallet',message:msg,buttons:[{type:'ok'}]})}catch(_){alert(msg)}}async function transfer(prefill=''){openPage('Transfer Balance','<div class="bnp-kicker">BIKA PAY</div><h2 class="bnp-heading">Send Balance</h2><section class="bnp-card wallet-card"><div class="wallet-label">YOUR AVAILABLE BALANCE</div><div class="bnp-balance" id="transferBalance">Loading…</div><div class="transfer-balance-hint">Available to transfer from your wallet</div><label class="wallet-label transfer-recipient-label">RECIPIENT WALLET ID</label><input id="transferWallet" class="wallet-input" autocomplete="off" autocapitalize="characters" placeholder="Bika527286282bdkqx" value="'+esc(prefill)+'"><div id="recipientPreview" class="recipient-preview"></div><label class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>');const wid=document.getElementById('transferWallet'),preview=document.getElementById('recipientPreview'),amount=document.getElementById('transferAmount'),status=document.getElementById('transferStatus'),balanceEl=document.getElementById('transferBalance');let target=null,timer=null,currentBalance=0;try{const d=await api('/api/mini/wallet');currentBalance=Number(d.wallet?.balance||0);balanceEl.textContent=currentBalance.toLocaleString()}catch(e){balanceEl.textContent='—'}async function lookup(){const value=wid.value.trim().toUpperCase();target=null;preview.innerHTML='';status.textContent='';if(!value)return;if(timer)clearTimeout(timer);timer=setTimeout(async()=>{try{const d=await api('/api/mini/wallet/lookup',{walletId:value});target=d.wallet;const name=[target.firstName,target.lastName].filter(Boolean).join(' ')||target.username||'Bika Player';preview.innerHTML='<div class="recipient-avatar">'+(target.photoUrl?'<img src="'+esc(target.photoUrl)+'" alt="">':'<span>'+esc(name.slice(0,2).toUpperCase())+'</span>')+'</div><div><b>'+esc(name)+'</b><small>'+esc(target.username?'@'+target.username:'Bika Player')+'</small></div>'}catch(e){target=null;preview.innerHTML='<div class="recipient-error">'+esc(e.message)+'</div>'}},250)}wid.oninput=lookup;document.getElementById('transferCancel').onclick=closePage;document.getElementById('transferConfirm').onclick=async()=>{const value=wid.value.trim().toUpperCase(),amt=Math.floor(Number(amount.value));if(!target||String(target.walletId||'').toUpperCase()!==value)return status.textContent='Valid recipient Wallet ID ကိုရွေးပါ။';if(!Number.isFinite(amt)||amt<=0)return status.textContent='Transfer amount ထည့်ပါ။';if(amt>currentBalance)return status.textContent='Balance မလုံလောက်ပါ။';const btn=document.getElementById('transferConfirm');btn.disabled=true;status.textContent='Processing transfer…';try{const d=await api('/api/mini/wallet/transfer',{walletId:target.walletId,amount:amt});currentBalance=Number(d.senderBalance??(currentBalance-amt));balanceEl.textContent=currentBalance.toLocaleString();status.textContent='Transfer successful ✓';toast(`${amt.toLocaleString()} balance ကို ပို့ပြီးပါပြီ။`);setTimeout(()=>wallet(),700)}catch(e){status.textContent=e.message;btn.disabled=false}};if(prefill)lookup()}async function wallet(){openPage('Wallet','<div class="bnp-kicker">BIKA FINANCE</div><h2 class="bnp-heading">Your Wallet</h2><section class="bnp-card wallet-card"><div class="wallet-label">AVAILABLE BALANCE</div><div class="bnp-balance" id="walletBalance">Loading…</div><div class="wallet-id-row"><div><span class="wallet-label">WALLET ID</span><b id="walletIdValue">••••••••••</b></div><button id="walletEye" class="wallet-eye" aria-label="Reveal wallet id">◉</button></div><div class="bnp-actions"><button class="bnp-action" id="walletTopup">TOP UP BALANCE</button><button class="bnp-action secondary" id="walletTransfer">TRANSFER BALANCE</button></div></section><div class="bnp-stat-grid"><div class="bnp-stat"><span>ACCOUNT</span><b>Telegram Wallet</b></div><div class="bnp-stat"><span>STATUS</span><b>Active</b></div><div class="bnp-stat"><span>SECURITY</span><b>Protected</b></div></div>');const balanceEl=document.getElementById('walletBalance'),idEl=document.getElementById('walletIdValue'),eye=document.getElementById('walletEye');try{const d=await api('/api/mini/wallet');const w=d.wallet;balanceEl.textContent=Number(w.balance||0).toLocaleString();let shown=false;eye.onclick=async()=>{shown=!shown;idEl.textContent=shown?w.walletId:w.maskedWalletId;eye.textContent=shown?'◉':'◎';if(shown){try{await navigator.clipboard?.writeText(w.walletId);toast('Wallet ID ကို copy လုပ်ပြီးပါပြီ။')}catch(_){} }else idEl.textContent=w.maskedWalletId}}catch(e){balanceEl.textContent='—';idEl.textContent='Unable to load wallet'}document.getElementById('walletTopup').onclick=()=>toast('Top up flow ကို မကြာခင် ချိတ်ဆက်ပေးပါမယ်။');document.getElementById('walletTransfer').onclick=()=>transfer()}function history(){openPage('History','<div class="bnp-kicker">BIKA ACTIVITY</div><h2 class="bnp-heading">Game History</h2><div class="history-toolbar"><span class="wallet-label">RECENT ACTIVITY</span><button class="history-refresh" id="bnpRefresh">REFRESH</button></div><div class="bnp-history" id="bnpHistory"><div class="bnp-empty">Loading activity…</div></div>');async function load(){let el=document.getElementById('bnpHistory');if(!el)return;el.innerHTML='<div class="bnp-empty">Loading activity…</div>';try{let d=await api('/api/mini/history',{game:'all',limit:60}),a=d.items||[];el.innerHTML=a.map(x=>{let n=Number(x.net||0),sign=n>0?'+':'';return '<div class="bnp-history-row"><div><b>'+esc(x.label||x.outcome||x.game||'Game')+'</b><span>'+esc(x.title||x.game||'Game')+'</span></div><strong>'+sign+n.toLocaleString()+'</strong></div>'}).join('')||'<div class="bnp-empty">No game history yet.</div>'}catch(e){el.innerHTML='<div class="bnp-empty">Unable to load history.</div>'}}document.getElementById('bnpRefresh').onclick=load;load()}function profile(){let x=usr(),n=[x.first_name,x.last_name].filter(Boolean).join(' ')||x.username||'Bika Player',avatar=x.photo_url?'<img src="'+esc(x.photo_url)+'" alt="Profile">':'<b>'+esc(n.slice(0,2).toUpperCase())+'</b>',handle=x.username?'@'+esc(x.username):'Telegram account';openPage(miniTranslate('Profile'),'<div class="bnp-kicker">TELEGRAM ACCOUNT</div><h2 class="bnp-heading" data-no-mini-translate>Profile</h2><section class="bnp-card profile-banner"><div class="profile-avatar-xl">'+avatar+'</div><div><div class="profile-name">'+esc(n)+'</div><div class="profile-handle">'+handle+'</div></div></section><div class="profile-fields"><div class="profile-field"><span>USER ID</span><b>'+esc(x.id||'—')+'</b></div><div class="profile-field"><span>LANGUAGE</span><b>'+esc(x.language_code||'—')+'</b></div><div class="profile-field"><span>PREMIUM</span><b>'+(x.is_premium?'YES':'NO')+'</b></div><div class="profile-field"><span>BALANCE</span><b>'+esc(document.getElementById('balanceText')?.textContent||'—')+'</b></div></div>')}function games(query=''){const q=String(query||'').trim().toLowerCase();const all=[['crash','🚀 Rocket Crash','Live multiplayer rounds','game-card-crash'],['slot','🎰 Premium Slot','Lucky reels and jackpot','game-card-slot'],['plinko','🟡 Plinko','Drop and multiply','game-card-plinko'],['wheel','🎡 Lucky Wheel','Spin for daily rewards','game-card-wheel'],['mines','💣 Web Mines','Open gems and cash out safely','game-card-mines']];const visible=all.filter(x=>!q||x.slice(1,3).join(' ').toLowerCase().includes(q));openPage('Games','<div class="bnp-kicker">BIKA GAME LIBRARY</div><h2 class="bnp-heading">Choose a Game</h2><label class="games-search-label" for="gamesSearchInput">SEARCH GAMES</label><input id="gamesSearchInput" class="wallet-input games-search-input" type="search" placeholder="Find a game..." value="'+esc(query)+'" autocomplete="off"><div class="games-search-meta" id="gamesSearchMeta">'+visible.length+' games available</div><div class="games-page-grid" id="gamesSearchGrid">'+visible.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('')+'</div><div class="games-search-empty" id="gamesSearchEmpty" '+(visible.length?'hidden':'')+'>No games match your search.</div>');const content=document.getElementById('bnpContent'),input=document.getElementById('gamesSearchInput'),grid=document.getElementById('gamesSearchGrid'),meta=document.getElementById('gamesSearchMeta'),empty=document.getElementById('gamesSearchEmpty');if(input){input.focus({preventScroll:true});input.oninput=()=>{const term=input.value.trim().toLowerCase();const matches=all.filter(x=>!term||x.slice(1,3).join(' ').toLowerCase().includes(term));grid.innerHTML=matches.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('');meta.textContent=matches.length+' games available';empty.hidden=matches.length>0;bindGameButtons()}}function bindGameButtons(){document.querySelectorAll('#bikaNavPage [data-game]').forEach(b=>b.onclick=()=>{let g=b.dataset.game;closePage();setTimeout(()=>window.openPanel?.(g),220)})}bindGameButtons()}function nav(){let n=document.querySelector('.nav-tabs');if(!n)return;n.innerHTML='<button class="tab active" data-b="home" aria-label="Home">⌂ <span>Home</span></button><button class="tab" data-b="games" aria-label="Games">🎮 <span>Games</span></button><button class="tab" data-b="history" aria-label="History">◷ <span>History</span></button><button class="tab" data-b="wallet" aria-label="Wallet">◈ <span>Wallet</span></button><button class="tab" data-b="profile" aria-label="Profile">♙ <span>Profile</span></button>';const setActive=t=>n.querySelectorAll('[data-b]').forEach(x=>x.classList.toggle('active',x.dataset.b===t));n.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const t=b.dataset.b;setActive(t);if(t==='home'){closePage();window.openPanel?.('home')}else if(t==='games')games();else if(t==='history')history();else if(t==='wallet')wallet();else if(t==='profile')profile()});document.querySelectorAll('[data-nav]:not(.side-item)').forEach(b=>b.onclick=()=>{const t=b.dataset.nav;setActive(t);if(t==='games')games();else if(t==='wallet')wallet();else if(t==='history')history();else if(t==='profile')profile()});document.querySelectorAll('[data-action="transfer"]').forEach(b=>b.onclick=()=>{setActive('wallet');transfer()});document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.open!=='home')setActive('games')}))}function top(){let x=usr(),a=document.getElementById('avatarText'),n=document.getElementById('playerNameText'),name=[x.first_name,x.last_name].filter(Boolean).join(' ')||x.username||'Bika Player';if(n)n.textContent=name;if(a){a.style.backgroundImage='none';a.innerHTML=x.photo_url?'<img class="tg-top-avatar" src="'+esc(x.photo_url)+'" alt="">':esc(name.slice(0,2).toUpperCase())}}function music(){let audio=document.getElementById('bikaBackgroundMusic');if(!audio){audio=document.createElement('audio');audio.id='bikaBackgroundMusic';audio.preload='auto';audio.loop=true;audio.playsInline=true;audio.style.display='none';document.body.appendChild(audio)}let btn=document.getElementById('soundToggleBtn'),vol=document.getElementById('musicVolume'),enabled=false,ready=false;const setLabel=()=>{if(btn)btn.textContent=enabled?'🔊 Sound On':'🔇 Sound Off'};const applyVolume=()=>{audio.volume=Math.max(0,Math.min(1,Number(vol?.value??100)/100))};async function load(){try{let r=await fetch('/api/mini/background-music',{headers:{'X-Telegram-Init-Data':initData}});if(!r.ok)return;let d=await r.json();if(!d.enabled||!d.url)return;audio.src=d.url;ready=true;applyVolume()}catch(_){}}async function play(){if(!ready)return;try{applyVolume();await audio.play();enabled=true;setLabel()}catch(_){}}if(vol)vol.value='100';if(btn)btn.onclick=async()=>{if(enabled){audio.pause();enabled=false;setLabel()}else await play()};document.addEventListener('pointerdown',()=>{if(!enabled)play()},{once:true,passive:true});load().then(play)}
-function renderHomeLive(status){
-  const round=status&&((status.round)||(status.lastRound));
-  if(status&&status.onlineCount!=null)setText('homeOnlineCount',fmt(status.onlineCount));
-  if(!round){
-    setText('homeRoundState','NO LIVE ROUND');
-    setText('homeRoundNo','—');
-    setHTML('homeLivePlayers','<div><span>No active round</span><strong>—</strong><em>WAIT</em></div>');
-    setHTML('homeLiveAvatars','<i>—</i><i>—</i><i>—</i><b>No live players</b>');
-    setText('homeRocketPlayers','No active round');
-    return;
+function applyStaticMiniTranslations(root=document.body){const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(p.tagName)||p.closest('[data-no-mini-translate]'))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);nodes.forEach(n=>{if(!MINI_TRANSLATION_SOURCE.has(n))MINI_TRANSLATION_SOURCE.set(n,n.nodeValue);const value=miniTranslate(MINI_TRANSLATION_SOURCE.get(n));if(n.nodeValue!==value)n.nodeValue=value});root.querySelectorAll?.('input[placeholder],button[aria-label]').forEach(el=>{for(const attr of ['placeholder','aria-label'])if(el.hasAttribute(attr)){const store=el.__miniTranslationSources||(el.__miniTranslationSources={});if(!(attr in store))store[attr]=el.getAttribute(attr);const value=miniTranslate(store[attr]);if(value!==el.getAttribute(attr))el.setAttribute(attr,value)}})}window.bikaTranslateText=miniTranslate;window.bikaSetLocale=lang=>{currentLocale=String(lang||'en').toLowerCase();document.documentElement.lang=currentLocale;document.documentElement.dir=currentLocale==='ar'?'rtl':'ltr';applyStaticMiniTranslations()};
+  function addCss(id,href){if(!document.getElementById(id)){let s=document.createElement('link');s.id=id;s.rel='stylesheet';s.href=href;document.head.appendChild(s)}}function css(){addCss('bika-reference-v41','/miniapp/bika-reference-v41.css?v=20261007-v60')}
+
+  function finishSplash() {
+    const splash = document.getElementById('bikaSplash');
+    if (!splash || splash.classList.contains('is-leaving')) return;
+    document.body.classList.add('bika-app-ready');
+    setTimeout(() => {
+      splash.classList.add('is-leaving');
+      document.body.classList.remove('bika-splash-lock');
+      setTimeout(() => splash.remove(), 520);
+    }, 480);
   }
-  setText('homeRoundState',String(round.state||'idle').toUpperCase());
-  setText('homeRoundNo',round.no?'#'+round.no:'—');
-  const players=Array.isArray(round.players)?round.players:[];
-  setHTML('homeLivePlayers',players.length?players.slice(0,4).map(function(p){
-    const value=p.cashedOut?('+'+fmt(p.payout||0)):fmt(p.bet||0);
-    return '<div><span>'+esc(p.name||'Player')+'</span><strong>'+value+' '+esc(coin())+'</strong><em>'+ (p.cashedOut?'PAID':'BET') +'</em></div>';
-  }).join(''):'<div><span>No players yet</span><strong>—</strong><em>LIVE</em></div>');
-  setHTML('homeLiveAvatars',players.slice(0,4).map(function(p){return '<i>'+esc(String(p.name||'P').slice(0,1).toUpperCase())+'</i>';}).join('')+'<b>'+fmt(status.onlineCount||players.length)+' online</b>');
-  setText('homeRocketPlayers',fmt(round.playerCount||players.length)+' live players');
-}
-function syncHomeLive(){
-  try{
-    if(typeof liveRound!=='undefined'&&liveRound){
-      const online=Number(document.getElementById('onlineCountText')?.textContent||0);
-      renderHomeLive({round:liveRound,onlineCount:Number.isFinite(online)?online:liveRound.playerCount||0});
+  function page() {
+    let p = document.getElementById('bikaNavPage');
+    if (p) return p;
+    p = document.createElement('div');
+    p.id = 'bikaNavPage';
+    p.innerHTML =
+      '<div class="bnp-shell"><header class="bnp-top"><button class="bnp-back" id="bnpBack" aria-label="Back">‹</button><div class="bnp-title"><small>BIKA PREMIUM</small><h1 id="bnpTitle">Page</h1></div></header><main class="bnp-content" id="bnpContent"></main></div>';
+    document.body.appendChild(p);
+    p.querySelector('#bnpBack').onclick = closePage;
+    return p;
+  }
+  function closePage() {
+    let p = document.getElementById('bikaNavPage');
+    if (!p) return;
+    p.classList.remove('open');
+    document.body.style.overflow = '';
+    setTimeout(() => {
+      if (!p.classList.contains('open')) p.style.display = 'none';
+    }, 260);
+  }
+  function openPage(title, html) {
+    let p = page();
+    p.style.display = 'block';
+    p.dataset.pageKey = title.toLowerCase();
+    p.querySelector('#bnpTitle').textContent = title;
+    p.querySelector('#bnpContent').innerHTML = html;
+    p.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    document.dispatchEvent(new Event('bika:page'));
+    applyStaticMiniTranslations(p);
+    p.querySelectorAll('[data-page-back]').forEach((b) => (b.onclick = closePage));
+  }
+  function toast(msg) {
+    try {
+      if (!tg?.showPopup) return alert(msg);
+      tg.showPopup({ title: 'Bika Wallet', message: msg, buttons: [{ type: 'ok' }] });
+    } catch (_) {
+      alert(msg);
     }
-  }catch(_){}
-}
-async function refreshHomeDashboard(){
-  if(!initData)return;
-  const results=await Promise.allSettled([
-    api('/api/mini/me'),
-    api('/api/mini/history',{game:'all',limit:8}),
-    api('/api/mini/wheel/daily-status')
-  ]);
-  const me=results[0],hist=results[1],daily=results[2];
-  if(me.status==='fulfilled'){
-    const u=me.value.user||{};
-    if(u.language&&window.bikaSetLocale)window.bikaSetLocale(u.language);
-    if(u.balance!=null){
-      setBalance(u.balance);
-      setText('balanceText',fmt(u.balance)+' '+coin());
+  }
+  async function transfer(prefill = '') {
+    openPage(
+      'Transfer Balance',
+      '<div class="bnp-kicker">BIKA PAY</div><h2 class="bnp-heading">Send Balance</h2><section class="bnp-card wallet-card"><div class="wallet-label">YOUR AVAILABLE BALANCE</div><div class="bnp-balance" id="transferBalance">Loading…</div><div class="transfer-balance-hint">Available to transfer from your wallet</div><label class="wallet-label transfer-recipient-label">RECIPIENT WALLET ID</label><input id="transferWallet" class="wallet-input" autocomplete="off" autocapitalize="characters" placeholder="Bika527286282bdkqx" value="' +
+        esc(prefill) +
+        '"><div id="recipientPreview" class="recipient-preview"></div><label class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
+    );
+    const wid = document.getElementById('transferWallet'),
+      preview = document.getElementById('recipientPreview'),
+      amount = document.getElementById('transferAmount'),
+      status = document.getElementById('transferStatus'),
+      balanceEl = document.getElementById('transferBalance');
+    let target = null,
+      timer = null,
+      currentBalance = null;
+    async function lookup() {
+      const value = wid.value.trim().toUpperCase();
+      target = null;
+      preview.innerHTML = '';
+      status.textContent = '';
+      clearTimeout(timer);
+      if (!value) return;
+      timer = setTimeout(async () => {
+        try {
+          const d = await api('/api/mini/wallet/lookup', { walletId: value });
+          if (value !== wid.value.trim().toUpperCase()) return;
+          target = d.wallet;
+          const name =
+            [target.firstName, target.lastName].filter(Boolean).join(' ') || target.username || 'Bika Player';
+          preview.innerHTML =
+            '<div class="recipient-avatar">' +
+            (target.photoUrl
+              ? '<img src="' + esc(target.photoUrl) + '" alt="">'
+              : '<span>' + esc(name.slice(0, 2).toUpperCase()) + '</span>') +
+            '</div><div><b>' +
+            esc(name) +
+            '</b><small>' +
+            esc(target.username ? '@' + target.username : 'Bika Player') +
+            '</small></div>';
+        } catch (e) {
+          if (value !== wid.value.trim().toUpperCase()) return;
+          target = null;
+          preview.innerHTML = '<div class="recipient-error">' + esc(e.message) + '</div>';
+        }
+      }, 250);
     }
-    setText('playerTier',u.isVip?'VIP MEMBER':'PLAYER');
+    wid.oninput = lookup;
+    document.getElementById('transferCancel').onclick = closePage;
+    document.getElementById('transferConfirm').onclick = async () => {
+      const value = wid.value.trim().toUpperCase(),
+        amt = Number(amount.value);
+      if (!target || String(target.walletId || '').toUpperCase() !== value)
+        return (status.textContent = 'Valid recipient Wallet ID ကိုရွေးပါ။');
+      if (!Number.isSafeInteger(amt) || amt <= 0) return (status.textContent = 'Transfer amount ထည့်ပါ။');
+      if (currentBalance !== null && amt > currentBalance) return (status.textContent = 'Balance မလုံလောက်ပါ။');
+      const btn = document.getElementById('transferConfirm');
+      btn.disabled = true;
+      status.textContent = 'Processing transfer…';
+      try {
+        const d = await api('/api/mini/wallet/transfer', { walletId: target.walletId, amount: amt });
+        currentBalance = Number(d.senderBalance ?? currentBalance - amt);
+        setBalance(currentBalance);
+        balanceEl.textContent = currentBalance.toLocaleString();
+        status.textContent = 'Transfer successful ✓';
+        toast(`${amt.toLocaleString()} balance ကို ပို့ပြီးပါပြီ။`);
+        setTimeout(() => {
+          if (status.isConnected && document.getElementById('bikaNavPage')?.classList.contains('open')) wallet();
+        }, 700);
+      } catch (e) {
+        status.textContent = e.message;
+        btn.disabled = false;
+      }
+    };
+    if (prefill) lookup();
+    try {
+      const d = await api('/api/mini/wallet');
+      currentBalance = Number(d.wallet?.balance || 0);
+      balanceEl.textContent = currentBalance.toLocaleString();
+    } catch (e) {
+      balanceEl.textContent = '—';
+    }
   }
-  if(hist.status==='fulfilled'){
-    const items=Array.isArray(hist.value.items)?hist.value.items:[];
-    setHTML('homeRecentResults',items.slice(0,5).map(function(x,i){
-      const net=Number(x.net||0);
-      return '<div><b>'+(i+1)+'</b><i>'+ (net>0?'✓':net<0?'−':'•') +'</i><span>'+esc(x.label||x.outcome||x.game||'Game')+'</span><strong>'+ (net>=0?'+':'') +fmt(net)+' '+esc(coin())+'</strong></div>';
-    }).join('')||'<div><b>—</b><i>◷</i><span>No game history yet</span><strong>—</strong></div>');
-    setHTML('homeActivityList',items.slice(0,3).map(function(x){
-      const net=Number(x.net||0);
-      const icon=x.game==='crash'?'🚀':x.game==='slot'?'🎰':x.game==='wheel'?'🎡':'✦';
-      return '<div class="activity-row"><i>'+icon+'</i><span><b>'+esc(x.label||x.outcome||x.game||'Game')+'</b><small>'+esc(x.title||x.game||'Game')+'</small></span><strong>'+ (net>=0?'+':'') +fmt(net)+' '+esc(coin())+'</strong><em>'+esc(x.roundNo?'#'+x.roundNo:'—')+'</em></div>';
-    }).join('')||'<div class="activity-row"><i>◷</i><span><b>No history yet</b><small>Your recent games will appear here.</small></span><strong>—</strong><em>—</em></div>');
+  async function wallet() {
+    openPage(
+      'Wallet',
+      '<div class="bnp-kicker">BIKA FINANCE</div><h2 class="bnp-heading">Your Wallet</h2><section class="bnp-card wallet-card"><div class="wallet-label">AVAILABLE BALANCE</div><div class="bnp-balance" id="walletBalance">Loading…</div><div class="wallet-id-row"><div><span class="wallet-label">WALLET ID</span><b id="walletIdValue">••••••••••</b></div><button id="walletEye" class="wallet-eye" aria-label="Reveal wallet id">◉</button></div><div class="bnp-actions"><button class="bnp-action" id="walletTopup" disabled>TOP UP UNAVAILABLE</button><button class="bnp-action secondary" id="walletTransfer">TRANSFER BALANCE</button></div></section><div class="bnp-stat-grid"><div class="bnp-stat"><span>ACCOUNT</span><b>Telegram Wallet</b></div><div class="bnp-stat"><span>STATUS</span><b>Active</b></div><div class="bnp-stat"><span>SECURITY</span><b>Protected</b></div></div>'
+    );
+    const balanceEl = document.getElementById('walletBalance'),
+      idEl = document.getElementById('walletIdValue'),
+      eye = document.getElementById('walletEye');
+    document.getElementById('walletTransfer').onclick = () => transfer();
+    try {
+      const d = await api('/api/mini/wallet');
+      const w = d.wallet;
+      balanceEl.textContent = Number(w.balance || 0).toLocaleString();
+      let shown = false;
+      eye.onclick = async () => {
+        shown = !shown;
+        idEl.textContent = shown ? w.walletId : w.maskedWalletId;
+        eye.textContent = shown ? '◉' : '◎';
+        if (shown) {
+          try {
+            if (!navigator.clipboard) return;
+            await navigator.clipboard.writeText(w.walletId);
+            toast('Wallet ID ကို copy လုပ်ပြီးပါပြီ။');
+          } catch (_) {}
+        } else idEl.textContent = w.maskedWalletId;
+      };
+    } catch (e) {
+      balanceEl.textContent = '—';
+      idEl.textContent = 'Unable to load wallet';
+    }
   }
-  if(daily.status==='fulfilled'){
-    const d=daily.value||{};
-    setText('homeDailyStatus',d.available?'AVAILABLE':'CLAIMED');
-    setText('sidebarDailyStatus',d.available?'AVAILABLE':'CLAIMED');
-    setText('homeDailyReward',fmt(d.baseReward||0)+' '+coin());
-    setText('homeDailyDate',d.dateKey||'—');
-    setText('homeDailyInfo',d.available?'Free daily spin is available.':(d.last&&d.last.label?'Claimed: '+d.last.label:'Free spin already claimed today.'));
-    setText('homeWheelStatus',d.available?'Free spin available':'Claimed today');
-    const btn=document.getElementById('homeDailyBtn');
-    if(btn)btn.textContent=d.available?'OPEN FREE SPIN':'VIEW WHEEL';
+  function history() {
+    openPage(
+      'History',
+      '<div class="bnp-kicker">BIKA ACTIVITY</div><h2 class="bnp-heading">Game History</h2><div class="history-toolbar"><span class="wallet-label">RECENT ACTIVITY</span><button class="history-refresh" id="bnpRefresh">REFRESH</button></div><div class="bnp-history" id="bnpHistory"><div class="bnp-empty">Loading activity…</div></div>'
+    );
+    async function load() {
+      let el = document.getElementById('bnpHistory');
+      if (!el) return;
+      el.innerHTML = '<div class="bnp-empty">Loading activity…</div>';
+      try {
+        let d = await api('/api/mini/history', { game: 'all', limit: 60 }),
+          a = d.items || [];
+        el.innerHTML =
+          a
+            .map((x) => {
+              let n = Number(x.net || 0),
+                sign = n > 0 ? '+' : '';
+              return (
+                '<div class="bnp-history-row"><div><b>' +
+                esc(x.label || x.outcome || x.game || 'Game') +
+                '</b><span>' +
+                esc(x.title || x.game || 'Game') +
+                '</span></div><strong>' +
+                sign +
+                n.toLocaleString() +
+                '</strong></div>'
+              );
+            })
+            .join('') || '<div class="bnp-empty">No game history yet.</div>';
+      } catch (e) {
+        el.innerHTML = '<div class="bnp-empty">Unable to load history.</div>';
+      }
+    }
+    document.getElementById('bnpRefresh').onclick = load;
+    load();
   }
-}
-function settings(){openPage(miniTranslate('Settings'),'<div class="bnp-kicker">BIKA PREFERENCES</div><h2 class="bnp-heading">Language</h2><section class="bnp-card wallet-card"><label class="wallet-label" for="miniLanguage">DISPLAY LANGUAGE</label><select id="miniLanguage" class="wallet-input"><option value="my">🇲🇲 မြန်မာ</option><option value="en">🇬🇧 English</option><option value="cn">🇨🇳 中文</option><option value="jp">🇯🇵 日本語</option><option value="kr">🇰🇷 한국어</option><option value="fr">🇫🇷 Français</option><option value="ru">🇷🇺 Русский</option><option value="hi">🇮🇳 हिन्दी</option><option value="ar">🇸🇦 العربية</option></select><div id="miniLanguageStatus" class="wallet-status"></div></section>');const select=document.getElementById('miniLanguage'),status=document.getElementById('miniLanguageStatus');select.value=currentLocale;select.onchange=async()=>{select.disabled=true;status.textContent='Saving…';try{await api('/api/mini/language',{language:select.value});currentLocale=select.value;window.bikaSetLocale(currentLocale);status.textContent=miniTranslate('Language saved',currentLocale);toast(status.textContent)}catch(e){status.textContent=e.message}finally{select.disabled=false}}}
-function bindSidebar(){
-  const globalSearch=document.getElementById('globalGameSearch');
-  if(globalSearch){globalSearch.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();games(globalSearch.value)}});globalSearch.addEventListener('search',()=>{if(!globalSearch.value.trim()){closePage();window.openPanel?.('home')}})}
-  document.querySelectorAll('.side-item[data-nav]').forEach(function(btn){
-    btn.addEventListener('click',function(){
-      const t=btn.dataset.nav;
-      if(t==='wallet')wallet();
-      else if(t==='history')history();
-      else if(t==='profile')profile();
-      else if(t==='referral')toast('Referral is managed from the BIKA bot.');
-      else if(t==='settings')settings();
+  function profile() {
+    let x = usr(),
+      n = [x.first_name, x.last_name].filter(Boolean).join(' ') || x.username || 'Bika Player',
+      avatar = x.photo_url
+        ? '<img src="' + esc(x.photo_url) + '" alt="Profile">'
+        : '<b>' + esc(n.slice(0, 2).toUpperCase()) + '</b>',
+      handle = x.username ? '@' + esc(x.username) : 'Telegram account';
+    openPage(
+      'Profile',
+      '<div class="bnp-kicker">TELEGRAM ACCOUNT</div><h2 class="bnp-heading">Profile</h2><section class="bnp-card profile-banner"><div class="profile-avatar-xl">' +
+        avatar +
+        '</div><div><div class="profile-name">' +
+        esc(n) +
+        '</div><div class="profile-handle">' +
+        handle +
+        '</div></div></section><div class="profile-fields"><div class="profile-field"><span>USER ID</span><b>' +
+        esc(x.id || '—') +
+        '</b></div><div class="profile-field"><span>LANGUAGE</span><b>' +
+        esc(x.language_code || '—') +
+        '</b></div><div class="profile-field"><span>PREMIUM</span><b>' +
+        (x.is_premium ? 'YES' : 'NO') +
+        '</b></div><div class="profile-field"><span>BALANCE</span><b>' +
+        esc(document.getElementById('balanceText')?.textContent || '—') +
+        '</b></div></div>'
+    );
+  }
+  function games(query=''){const q=String(query||'').trim().toLowerCase();const all=[['crash','🚀 Rocket Crash','Live multiplayer rounds','game-card-crash'],['slot','🎰 Premium Slot','Lucky reels and jackpot','game-card-slot'],['plinko','🟡 Plinko','Drop and multiply','game-card-plinko'],['wheel','🎡 Lucky Wheel','Spin for daily rewards','game-card-wheel'],['mines','💣 Web Mines','Open gems and cash out safely','game-card-mines']];const visible=all.filter(x=>!q||x.slice(1,3).join(' ').toLowerCase().includes(q));openPage('Games','<div class="bnp-kicker">BIKA GAME LIBRARY</div><h2 class="bnp-heading">Choose a Game</h2><label class="games-search-label" for="gamesSearchInput">SEARCH GAMES</label><input id="gamesSearchInput" class="wallet-input games-search-input" type="search" placeholder="Find a game..." value="'+esc(query)+'" autocomplete="off"><div class="games-search-meta" id="gamesSearchMeta">'+visible.length+' games available</div><div class="games-page-grid" id="gamesSearchGrid">'+visible.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('')+'</div><div class="games-search-empty" id="gamesSearchEmpty" '+(visible.length?'hidden':'')+'>No games match your search.</div>');const content=document.getElementById('bnpContent'),input=document.getElementById('gamesSearchInput'),grid=document.getElementById('gamesSearchGrid'),meta=document.getElementById('gamesSearchMeta'),empty=document.getElementById('gamesSearchEmpty');if(input){input.focus({preventScroll:true});input.oninput=()=>{const term=input.value.trim().toLowerCase();const matches=all.filter(x=>!term||x.slice(1,3).join(' ').toLowerCase().includes(term));grid.innerHTML=matches.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('');meta.textContent=matches.length+' games available';empty.hidden=matches.length>0;bindGameButtons()}}function bindGameButtons(){document.querySelectorAll('#bikaNavPage [data-game]').forEach(b=>b.onclick=()=>{let g=b.dataset.game;closePage();setTimeout(()=>window.openPanel?.(g),220)})}bindGameButtons()}
+  function top() {
+    let x = usr(),
+      a = document.getElementById('avatarText'),
+      n = document.getElementById('playerNameText'),
+      name = [x.first_name, x.last_name].filter(Boolean).join(' ') || x.username || 'Bika Player';
+    if (n) n.textContent = name;
+    if (a) {
+      a.style.backgroundImage = 'none';
+      a.innerHTML = x.photo_url
+        ? '<img class="tg-top-avatar" src="' + esc(x.photo_url) + '" alt="">'
+        : esc(name.slice(0, 2).toUpperCase());
+    }
+  }
+  async function music() {
+    if (!initData) return;
+    const headers = { 'X-Telegram-Init-Data': initData };
+    const response = await fetch('/api/mini/background-music', { headers });
+    if (!response.ok) return;
+    const track = await response.json();
+    if (!track.enabled) return;
+    const audio = new Audio();
+    audio.id = 'bikaBackgroundMusic';
+    audio.loop = true;
+    document.body.appendChild(audio);
+
+    let loading;
+    async function sync() {
+      if (!AudioFX.isEnabled()) {
+        audio.pause();
+        return;
+      }
+      if (!loading) {
+        loading = fetch(track.url, { headers })
+          .then(async (response) => {
+            if (!response.ok) throw new Error('Audio unavailable');
+            audio.src = URL.createObjectURL(await response.blob());
+          })
+          .catch((err) => {
+            loading = null;
+            throw err;
+          });
+      }
+      await loading;
+      if (AudioFX.isEnabled()) {
+        audio.volume = Number(document.getElementById('musicVolume')?.value ?? 100) / 100;
+        await audio.play();
+      }
+    }
+    const update = () => sync().catch(() => {});
+    document.getElementById('soundToggleBtn')?.addEventListener('click', update);
+    document.getElementById('musicVolume')?.addEventListener('input', update);
+    document.addEventListener('pointerdown', update, { once: true });
+    update();
+  }
+  function renderHomeLive(status) {
+    const round = status && (status.round || status.lastRound);
+    if (status && status.onlineCount != null) setText('homeOnlineCount', fmt(status.onlineCount));
+    if (!round) {
+      setText('homeRoundState', 'NO LIVE ROUND');
+      setText('homeRoundNo', '—');
+      setHTML('homeLivePlayers', '<div><span>No active round</span><strong>—</strong><em>WAIT</em></div>');
+      setHTML('homeLiveAvatars', '<i>—</i><i>—</i><i>—</i><b>No live players</b>');
+      setText('homeRocketPlayers', 'No active round');
+      return;
+    }
+    setText('homeRoundState', String(round.state || 'idle').toUpperCase());
+    setText('homeRoundNo', round.no ? '#' + round.no : '—');
+    const players = Array.isArray(round.players) ? round.players : [];
+    setHTML(
+      'homeLivePlayers',
+      players.length
+        ? players
+            .slice(0, 4)
+            .map(function (p) {
+              const value = p.cashedOut ? '+' + fmt(p.payout || 0) : fmt(p.bet || 0);
+              return (
+                '<div><span>' +
+                esc(p.name || 'Player') +
+                '</span><strong>' +
+                value +
+                ' ' +
+                esc(coin()) +
+                '</strong><em>' +
+                (p.cashedOut ? 'PAID' : 'BET') +
+                '</em></div>'
+              );
+            })
+            .join('')
+        : '<div><span>No players yet</span><strong>—</strong><em>LIVE</em></div>'
+    );
+    setHTML(
+      'homeLiveAvatars',
+      players
+        .slice(0, 4)
+        .map(function (p) {
+          return (
+            '<i>' +
+            esc(
+              String(p.name || 'P')
+                .slice(0, 1)
+                .toUpperCase()
+            ) +
+            '</i>'
+          );
+        })
+        .join('') +
+        '<b>' +
+        fmt(status.onlineCount || players.length) +
+        ' online</b>'
+    );
+    setText('homeRocketPlayers', fmt(round.playerCount || players.length) + ' live players');
+  }
+  async function refreshHomeDashboard() {
+    if (!initData || sessionError || !config) return;
+    const results = await Promise.allSettled([
+      api('/api/mini/me'),
+      api('/api/mini/history', { game: 'all', limit: 8 }),
+      api('/api/mini/wheel/daily-status')
+    ]);
+    const me = results[0],
+      hist = results[1],
+      daily = results[2];
+    if (me.status === 'fulfilled') {
+      const u = me.value.user || {};
+      if (u.language) window.bikaSetLocale(u.language);
+      if (u.balance != null) {
+        setBalance(u.balance);
+        setText('balanceText', fmt(u.balance) + ' ' + coin());
+      }
+      setText('playerTier', u.isVip ? 'VIP MEMBER' : 'PLAYER');
+    }
+    if (hist.status === 'fulfilled') {
+      const items = Array.isArray(hist.value.items) ? hist.value.items : [];
+      setHTML(
+        'homeRecentResults',
+        items
+          .slice(0, 5)
+          .map(function (x, i) {
+            const net = Number(x.net || 0);
+            return (
+              '<div><b>' +
+              (i + 1) +
+              '</b><i>' +
+              (net > 0 ? '✓' : net < 0 ? '−' : '•') +
+              '</i><span>' +
+              esc(x.label || x.outcome || x.game || 'Game') +
+              '</span><strong>' +
+              (net >= 0 ? '+' : '') +
+              fmt(net) +
+              ' ' +
+              esc(coin()) +
+              '</strong></div>'
+            );
+          })
+          .join('') || '<div><b>—</b><i>◷</i><span>No game history yet</span><strong>—</strong></div>'
+      );
+      setHTML(
+        'homeActivityList',
+        items
+          .slice(0, 3)
+          .map(function (x) {
+            const net = Number(x.net || 0);
+            const icon =
+              x.game === 'crash'
+                ? '🚀'
+                : x.game === 'slot'
+                  ? '🎰'
+                  : x.game === 'wheel'
+                    ? '🎡'
+                    : x.game === 'blackjack'
+                      ? '🃏'
+                      : x.game === 'shan'
+                        ? '🎴'
+                        : '✦';
+            return (
+              '<div class="activity-row"><i>' +
+              icon +
+              '</i><span><b>' +
+              esc(x.label || x.outcome || x.game || 'Game') +
+              '</b><small>' +
+              esc(x.title || x.game || 'Game') +
+              '</small></span><strong>' +
+              (net >= 0 ? '+' : '') +
+              fmt(net) +
+              ' ' +
+              esc(coin()) +
+              '</strong><em>' +
+              esc(x.roundNo ? '#' + x.roundNo : '—') +
+              '</em></div>'
+            );
+          })
+          .join('') ||
+          '<div class="activity-row"><i>◷</i><span><b>No history yet</b><small>Your recent games will appear here.</small></span><strong>—</strong><em>—</em></div>'
+      );
+    }
+    if (daily.status === 'fulfilled') {
+      const d = daily.value || {};
+      setText('homeDailyStatus', d.available ? 'AVAILABLE' : 'CLAIMED');
+      setText('sidebarDailyStatus', d.available ? 'AVAILABLE' : 'CLAIMED');
+      setText('homeDailyReward', fmt(d.baseReward || 0) + ' ' + coin());
+      setText('homeDailyDate', d.dateKey || '—');
+      setText(
+        'homeDailyInfo',
+        d.available
+          ? 'Free daily spin is available.'
+          : d.last && d.last.label
+            ? 'Claimed: ' + d.last.label
+            : 'Free spin already claimed today.'
+      );
+      setText('homeWheelStatus', d.available ? 'Free spin available' : 'Claimed today');
+      const btn = document.getElementById('homeDailyBtn');
+      if (btn) btn.textContent = d.available ? 'OPEN FREE SPIN' : 'VIEW WHEEL';
+    }
+  }
+  function settings(){openPage(miniTranslate('Settings'),'<div class="bnp-kicker">BIKA PREFERENCES</div><h2 class="bnp-heading">Language</h2><section class="bnp-card wallet-card"><label class="wallet-label" for="miniLanguage">DISPLAY LANGUAGE</label><select id="miniLanguage" class="wallet-input"><option value="my">🇲🇲 မြန်မာ</option><option value="en">🇬🇧 English</option><option value="cn">🇨🇳 中文</option><option value="jp">🇯🇵 日本語</option><option value="kr">🇰🇷 한국어</option><option value="fr">🇫🇷 Français</option><option value="ru">🇷🇺 Русский</option><option value="hi">🇮🇳 हिन्दी</option><option value="ar">🇸🇦 العربية</option></select><div id="miniLanguageStatus" class="wallet-status"></div></section>');const select=document.getElementById('miniLanguage'),status=document.getElementById('miniLanguageStatus');select.value=currentLocale;select.onchange=async()=>{select.disabled=true;status.textContent='Saving…';try{await api('/api/mini/language',{language:select.value});currentLocale=select.value;window.bikaSetLocale(currentLocale);status.textContent=miniTranslate('Language saved',currentLocale);toast(status.textContent)}catch(e){status.textContent=e.message}finally{select.disabled=false}}}
+
+  function boot() {
+    css();
+    const pages = {
+      games,
+      wallet,
+      transfer,
+      history,
+      profile,
+      referral: () => toast('Referral is managed from the BIKA bot.'),
+      settings,
+      telegram: () => {
+        if (!config?.botUsername) return toast('Telegram bot link is unavailable.');
+        const url = 'https://t.me/' + encodeURIComponent(config.botUsername);
+        if (tg?.openTelegramLink) tg.openTelegramLink(url);
+        else window.open(url, '_blank', 'noopener');
+      }
+    };
+    document.querySelectorAll('[data-nav]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const name = button.dataset.nav;
+        const tab = name === 'transfer' ? 'wallet' : name;
+        document.querySelectorAll('.nav-tabs [data-b]').forEach(el => el.classList.toggle('active', el.dataset.b === tab));
+        pages[name]?.();
+      });
     });
-  });
-}
-function boot(){css();bindSidebar();top();nav();music();setTimeout(refreshHomeDashboard,200);setInterval(syncHomeLive,900);try{tg?.ready?.();tg?.expand?.()}catch(e){}const start=String(tg?.initDataUnsafe?.start_param||'');if(start.startsWith('pay_'))setTimeout(()=>transfer(start.slice(4)),300);else if(start==='pay')setTimeout(()=>transfer(),300);setTimeout(()=>{top();nav()},500);setTimeout(top,1500);setTimeout(finishSplash,1050)}let s=document.createElement('script');s.src=CORE;s.onload=boot;document.head.appendChild(s);const miniObserver=new MutationObserver(records=>{if(!window.bikaSetLocale)return;for(const record of records){for(const node of record.addedNodes){if(node.nodeType===Node.TEXT_NODE){const parent=node.parentElement;if(parent&&!/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(parent.tagName))applyStaticMiniTranslations(parent)}else if(node.nodeType===Node.ELEMENT_NODE)applyStaticMiniTranslations(node)}}});miniObserver.observe(document.body,{childList:true,subtree:true})})();
+    document.querySelector('.nav-tabs [data-b="home"]')?.addEventListener('click', closePage);
+    const search = document.getElementById('globalGameSearch');
+    search?.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); games(search.value); } });
+    search?.addEventListener('search', () => { if (!search.value.trim()) { closePage(); window.openPanel?.('home'); } });
+    top();
+    if (!initData) {
+      setText('homeRoundState', 'Open in Telegram');
+      setText('homeDailyInfo', 'Sign in to check your daily spin.');
+      setText('homeLivePlayers', 'Sign in to see the current round.');
+      setText('homeRecentResults', 'Sign in to see your results.');
+      setText('homeActivityList', 'Sign in to see your activity.');
+    }
+    music().catch(() => {});
+    if (initData) {
+      document.addEventListener('bika:home', refreshHomeDashboard);
+      document.addEventListener('bika:round', (event) => renderHomeLive(event.detail));
+      appReady.then(refreshHomeDashboard).catch(() => {});
+      const start = getStartParam();
+      if (start.startsWith('pay_')) transfer(start.slice(4));
+      else if (start === 'pay') transfer();
+    }
+    finishSplash();
+  }
+  const script = document.createElement('script');
+  script.src = CORE;
+  script.onload = boot;
+  script.onerror = () => {
+    const notice = document.getElementById('notTelegram');
+    if (notice) {
+      notice.textContent = 'Unable to load the Mini App. Please reopen it.';
+      notice.classList.remove('hidden');
+    }
+    finishSplash();
+  };
+  document.head.appendChild(script);
+  const miniObserver=new MutationObserver(records=>{if(!window.bikaSetLocale)return;for(const record of records){for(const node of record.addedNodes){if(node.nodeType===Node.TEXT_NODE){const parent=node.parentElement;if(parent&&!/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(parent.tagName))applyStaticMiniTranslations(parent)}else if(node.nodeType===Node.ELEMENT_NODE)applyStaticMiniTranslations(node)}}});miniObserver.observe(document.body,{childList:true,subtree:true})
+})();

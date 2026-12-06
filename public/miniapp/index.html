@@ -27,14 +27,14 @@
       </div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="side-item active" data-open="home"><span>⌂</span>Home</button>
-        <button class="side-item" data-open="crash"><span>🚀</span>Games</button>
+        <button class="side-item" data-nav="games"><span>🚀</span>Games</button>
         <button class="side-item" data-open="crash"><span>●</span>Live</button>
-        <button class="side-item" data-open="wheel"><span>♕</span>Tournament</button>
-        <button class="side-item" data-open="wheel"><span>✦</span>Leaderboard</button>
+        <button class="side-item" disabled title="Available in the BIKA bot"><span>♕</span>Tournament</button>
+        <button class="side-item" disabled title="Available in the BIKA bot"><span>✦</span>Leaderboard</button>
         <button class="side-item" data-nav="wallet"><span>◈</span>Wallet</button>
         <button class="side-item" data-nav="history"><span>◷</span>History</button>
         <button class="side-item" data-nav="profile"><span>♙</span>Profile</button>
-        <button class="side-item" data-open="slot"><span>✧</span>VIP Club</button>
+        <button class="side-item" disabled title="Available in the BIKA bot"><span>✧</span>VIP Club</button>
         <button class="side-item" data-nav="referral"><span>↗</span>Referral</button>
         <button class="side-item" data-nav="settings"><span>⚙</span>Settings</button>
       </nav>
@@ -43,18 +43,17 @@
 
     <section class="content-shell">
       <header class="topbar">
-        <div class="mobile-menu">☰</div>
+        <button class="mobile-menu" data-nav="games" aria-label="Open game library">☰</button>
         <div class="search-box"><span>⌕</span><input id="globalGameSearch" type="search" aria-label="Search games" placeholder="Search games..." autocomplete="off"></div>
         <div class="top-actions">
           <div class="online-pill"><i></i><b id="onlineCountText">—</b><span>Online</span></div>
-          <button class="icon-btn" aria-label="Notifications">♢</button>
           <div class="player-pill">
             <div id="avatarText" class="avatar">B</div>
             <div><b id="playerNameText">Loading...</b><small id="playerTier">PLAYER</small></div>
           </div>
           <div class="wallet-pill"><span>Balance</span><b id="stickyBalanceText">—</b></div>
-          <button class="deposit-btn" data-open="home">Deposit</button>
-          <button class="telegram-btn" aria-label="Telegram">✈</button>
+          <button class="deposit-btn" data-nav="wallet">Wallet</button>
+          <button class="telegram-btn" data-nav="telegram" aria-label="Open Telegram bot">✈</button>
         </div>
       </header>
 
@@ -108,7 +107,7 @@
 
           <section class="lower-grid">
             <div class="widget activity-widget"><div class="section-head compact"><div><p class="kicker">ACCOUNT</p><h3>Recent Activity</h3></div><span class="status-chip">SYNCED</span></div><div id="homeActivityList"><div class="activity-row"><i>◷</i><span><b>Loading…</b><small>Recent game activity</small></span><strong>—</strong><em>—</em></div></div></div>
-            <div class="widget wallet-widget"><div class="section-head compact"><div><p class="kicker">MY WALLET</p><h3>Quick Access</h3></div><button class="mini-action" data-nav="wallet">Open Wallet</button></div><div class="balance-row"><span>Available Balance</span><strong id="balanceText">—</strong></div><div class="wallet-actions"><button data-nav="wallet">Wallet</button><button data-action="transfer">Transfer</button><button data-nav="history">History</button></div></div>
+            <div class="widget wallet-widget"><div class="section-head compact"><div><p class="kicker">MY WALLET</p><h3>Quick Access</h3></div><button class="mini-action" data-nav="wallet">Open Wallet</button></div><div class="balance-row"><span>Available Balance</span><strong id="balanceText">—</strong></div><div class="wallet-actions"><button data-nav="wallet">Wallet</button><button data-nav="transfer">Transfer</button><button data-nav="history">History</button></div></div>
           </section>        </div>
       </section>
 
@@ -121,7 +120,7 @@
             <small>Ride the rocket. Cash out before it crashes.</small>
           </div>
           <span class="status-chip rocket-live-chip"><i></i> LIVE</span>
-          <div class="rocket-head-actions"><button type="button" class="rocket-icon-btn" aria-label="Online players">◉ <span id="rocketOnlineCount">—</span></button><button type="button" class="rocket-icon-btn" aria-label="Refresh round" data-refresh-history="rocket">↻</button></div>
+          <div class="rocket-head-actions"><span class="rocket-icon-btn" aria-label="Online players">◉ <span id="rocketOnlineCount">—</span></span><button type="button" class="rocket-icon-btn" aria-label="Refresh round" data-refresh-history="rocket">↻</button></div>
         </div>
 
         <div class="rocket-workspace">
@@ -197,8 +196,8 @@
                 <button id="crashStartBtn" class="rocket-bet-now primary-btn">BET NOW</button>
                 <button id="cashoutBtn" class="rocket-cashout" disabled><span>CASH OUT</span><b>NOW</b></button>
               </div>
-              <div class="rocket-auto-row"><span>Auto Cashout</span><b>2.00x</b><button type="button">›</button></div>
-              <div class="quick-bets rocket-quick-bets"><button data-crash-bet="10000">10K</button><button data-crash-bet="50000">50K</button><button data-crash-bet="100000">100K</button><button data-crash-bet="500000">500K</button><button data-crash-bet="1000000">1M</button></div>
+              <div class="rocket-auto-row"><span>Cashout mode</span><b>Manual</b></div>
+              <div class="quick-bets rocket-quick-bets"><button data-crash-bet="50">50</button><button data-crash-bet="100">100</button><button data-crash-bet="500">500</button><button data-crash-bet="1000">1K</button><button data-crash-bet="10000">10K</button></div>
             </div>
             <div id="crashResult" class="result muted rocket-result">Auto round လည်နေပါတယ်။ Bet time အတွင်းဝင်ပါ။</div>
           </main>
@@ -289,11 +288,11 @@
       </section>
 
       <nav class="nav-tabs" aria-label="Mobile navigation">
-        <button class="tab active" data-b="home" aria-label="Home">⌂ <span>Home</span></button>
-        <button class="tab" data-b="games" aria-label="Games">🎮 <span>Games</span></button>
-        <button class="tab" data-b="history" aria-label="History">◷ <span>History</span></button>
-        <button class="tab" data-b="wallet" aria-label="Wallet">◈ <span>Wallet</span></button>
-        <button class="tab" data-b="profile" aria-label="Profile">♙ <span>Profile</span></button>
+        <button class="tab active" data-open="home" data-b="home" aria-label="Home">⌂ <span>Home</span></button>
+        <button class="tab" data-nav="games" data-b="games" aria-label="Games">🎮 <span>Games</span></button>
+        <button class="tab" data-nav="history" data-b="history" aria-label="History">◷ <span>History</span></button>
+        <button class="tab" data-nav="wallet" data-b="wallet" aria-label="Wallet">◈ <span>Wallet</span></button>
+        <button class="tab" data-nav="profile" data-b="profile" aria-label="Profile">♙ <span>Profile</span></button>
       </nav>
 
       <div id="soundDock" class="sound-dock"><button id="soundToggleBtn" class="sound-toggle">🔇 Sound Off</button><div id="soundControls" class="sound-controls"><label>BGM <input id="musicVolume" type="range" min="0" max="100" value="32"></label><label>SFX <input id="sfxVolume" type="range" min="0" max="100" value="68"></label><span id="soundSceneText">Tap Sound On</span></div></div>
@@ -301,6 +300,7 @@
   </main>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/miniapp/app.js?v=20261119-v57"></script>
+  <script defer src="/miniapp/assets/wallet-history.js"></script>
+  <script src="/miniapp/app.js?v=20261206-rps"></script>
 </body>
 </html>

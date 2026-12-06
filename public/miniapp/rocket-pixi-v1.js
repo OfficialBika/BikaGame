@@ -67,7 +67,7 @@ export async function createBikaRocketScene(container, options = {}) {
   }
 
   function rebuildBackground() {
-    bg.removeChildren();
+    for (const child of bg.removeChildren()) child.destroy({ children: true });
     const base = new PIXI.Graphics()
       .rect(0,0,width,height)
       .fill({ color:0x030815, alpha:0.98 });
@@ -103,7 +103,7 @@ export async function createBikaRocketScene(container, options = {}) {
   }
 
   function buildGraph() {
-    graphLayer.removeChildren();
+    for (const child of graphLayer.removeChildren()) child.destroy();
     // Restrained neon trail; its opacity is driven by the live server round.
     const glow = new PIXI.Graphics();
     const pts = [];
@@ -141,7 +141,7 @@ export async function createBikaRocketScene(container, options = {}) {
   }
 
   function buildRocket() {
-    rocket.removeChildren();
+    for (const child of rocket.removeChildren()) child.destroy({ children: true });
     rocket.pivot.set(0,0);
     const glow = new PIXI.Graphics()
       .ellipse(0,0,64,27)

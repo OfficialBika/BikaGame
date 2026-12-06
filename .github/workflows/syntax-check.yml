@@ -25,6 +25,9 @@ jobs:
       - name: Run project syntax check
         run: npm run check
 
+      - name: Run game and Mini App regression tests
+        run: npm test
+
       - name: Run 2D payout configuration tests
         run: npm run test:2d
 
