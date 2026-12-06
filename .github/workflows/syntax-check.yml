@@ -98,7 +98,7 @@ jobs:
           BOT_TOKEN=ci-test MONGO_URI=mongodb://127.0.0.1:27017/bika_ci MONGO_URI_2=mongodb://127.0.0.1:27018/bika_ci_history DB_TWO_ENABLED=true DB_TWO_NAME=bika_ci_history OWNER_ID=1 node -e "require('./src/config/database'); require('./src/services/webBetHistoryService'); require('./src/services/gameHistoryRetentionService'); require('./src/services/transactionService'); console.log('DB2 history modules OK')"
 
   miniapp-browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
