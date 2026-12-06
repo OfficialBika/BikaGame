@@ -14,7 +14,7 @@ export async function createBikaRocketScene(container, options = {}) {
     backgroundAlpha: 0,
     antialias: true,
     autoDensity: true,
-    resolution: Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2.5),
+    resolution: Math.min(window.devicePixelRatio || 1, 1.5),
     preference: 'webgl',
     powerPreference: 'high-performance',
     clearBeforeRender: true
@@ -296,6 +296,8 @@ export async function createBikaRocketScene(container, options = {}) {
     }
   }
 
+  app.ticker.maxFPS = 30;
+  app.ticker.stop();
   app.ticker.add(()=>{
     if(destroyed) return;
     frame+=1;
@@ -312,6 +314,7 @@ export async function createBikaRocketScene(container, options = {}) {
   return {
     setFrame(nextProgress,nextMultiplier,nextState){ setFrame(nextProgress,nextMultiplier,nextState); },
     resize(){ resize(); },
+    setActive(active){ if (destroyed) return; if (active && !app.ticker.started) { resize(); app.ticker.start(); } else if (!active) app.ticker.stop(); },
     destroy(){
       destroyed=true;
       resizeObserver?.disconnect();

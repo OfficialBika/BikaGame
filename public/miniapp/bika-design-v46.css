@@ -1,0 +1,86 @@
+/* BIKA Design v46 — shared visual foundation for live v1 and v2 preview.
+ * Existing IDs, game state classes, hit targets, and wheel geometry are retained. */
+:root{
+  --ui-bg:#0b1220;--ui-surface:#111d2f;--ui-raised:#18263a;--ui-line:#2b3c53;
+  --ui-text:#f2f6fc;--ui-muted:#b0bed1;--ui-accent:#79dce6;--ui-focus:#b1f4f4;
+  --ui-radius:16px;--ui-space:12px;
+}
+body.bika-v41,body:has(.v2-app){background:var(--ui-bg)!important;color:var(--ui-text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+body.bika-v41 .bg-layer,body.bika-v41 .bg-grid{display:none!important}
+body.bika-v41 .app-shell,body.bika-v41 .content-shell,.v2-app{min-width:0}
+body.bika-v41 .sidebar,body.bika-v41 .topbar,.v2-app .topbar{background:var(--ui-bg)!important;border-color:var(--ui-line)!important;box-shadow:none!important;backdrop-filter:none!important}
+body.bika-v41 :is(.widget,.single-game-card,.rocket-main-card,.rocket-side-card,.game-tile,.bnp-card,.games-page-card,.history-card,.wallet-card),
+.v2-app :is(.game-card,.profile-card,.empty-panel,.balance-card,.lobby-feature,.bet-sheet,.game-arena){
+  background-color:var(--ui-surface)!important;border:1px solid var(--ui-line)!important;border-radius:var(--ui-radius)!important;
+  box-shadow:0 3px 12px #0002!important;backdrop-filter:none!important;
+}
+body.bika-v41 .hero-card{background:linear-gradient(125deg,#182c45,#111e35 70%,#242d4c)!important;border:1px solid #425975!important;border-radius:20px!important;box-shadow:none!important}
+body.bika-v41 .hero-copy h1{letter-spacing:-.025em!important;line-height:1.16!important}
+body.bika-v41 .hero-copy h1 span{color:var(--ui-accent)!important;text-shadow:none!important}
+body.bika-v41 :is(.hero-copy>p,.game-tile small,.kicker,.bnp-kicker,.wallet-label,.profile-field small,.history-empty,.result.muted),
+.v2-app :is(.eyebrow,.lobby-subtitle,.game-sub,.page-intro>p,.empty-panel p,.profile-card p,.sheet-feedback,.preview-note){color:var(--ui-muted)!important;line-height:1.55}
+body.bika-v41 :is(.game-tile h3,.games-page-card strong,.bnp-heading,.section-head h2,.widget h3),
+.v2-app :is(.game-title,.page-intro h1,.lobby-heading-row h1){color:var(--ui-text)!important;letter-spacing:-.015em!important}
+body.bika-v41 .game-tile{padding:10px!important;text-align:start;min-width:0}
+body.bika-v41 .game-art{border-radius:11px!important;box-shadow:none!important}
+body.bika-v41 .game-tile .art-symbol{filter:none!important}
+body.bika-v41 .game-tile>strong{background:#243951!important;color:#d9eaf4!important;border:1px solid #3a536a!important;border-radius:9px!important;box-shadow:none!important}
+body.bika-v41 .game-tile .tile-badge{box-shadow:none!important}
+body.bika-v41 :is(.bnp-shell,.bnp-top,.bnp-content){background-color:var(--ui-bg)!important}
+body.bika-v41 .bnp-top{border-color:var(--ui-line)!important;backdrop-filter:none!important}
+body.bika-v41 :is(.wallet-input,.games-search-input,.bet-input,.search-box),
+.v2-app :is(.search-field,.amount-input-wrap,.sheet-amount-input){background-color:#0c1727!important;border-color:#41546e!important;border-radius:12px!important;color:var(--ui-text)!important;box-shadow:none!important}
+body.bika-v41 :is(.wallet-input,.games-search-input,.bet-input input),.v2-app input{font-size:16px!important;min-width:0}
+body.bika-v41 :is(.bnp-action,.bnp-back,.history-refresh,.wallet-actions button,.quick-bets button,.rocket-icon-btn,.deposit-btn,.telegram-btn),
+.v2-app :is(.utility-pill,.game-back,.quick-amounts button,.sheet-primary-action,.nav-item){min-height:44px;touch-action:manipulation}
+body.bika-v41 :is(.bnp-history-row,.profile-field,.history-item,.activity-row,.player-row),.v2-app .player-row{border-color:var(--ui-line)!important;min-width:0;overflow-wrap:anywhere}
+body.bika-v41 :is(.bnp-balance,.wallet-pill b,.rocket-multiplier,.mines-stats b),.v2-app :is(.lobby-balance,.arena-multiplier,.game-wallet-chip){font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body.bika-v41 :is(.nav-tabs,.sound-dock),.v2-app .bottom-nav{background:#101c2c!important;border-color:var(--ui-line)!important;box-shadow:none!important;backdrop-filter:none!important}
+body.bika-v41 .nav-tabs .tab,.v2-app .bottom-nav .nav-item{color:var(--ui-muted)!important;min-height:48px;letter-spacing:0!important}
+body.bika-v41 .nav-tabs .tab.active,.v2-app .nav-item.is-current{color:var(--ui-accent)!important;background:#243b50!important;box-shadow:none!important;border-radius:10px!important}
+body.bika-v41 button:disabled,.v2-app button:disabled{cursor:not-allowed}
+body.bika-v41 :is(button,input,select,a):focus-visible,.v2-app :is(button,input,select,a):focus-visible{outline:2px solid var(--ui-focus)!important;outline-offset:3px}
+body.bika-v41 .rocket-inline-art{filter:drop-shadow(0 3px 6px #0008)!important}
+body.bika-v41 #crash .rocket-scene:before{animation:none!important}
+body.bika-v41 #crash .rocket-inline-art :is(.rocket-fin,.rocket-window-core,.rocket-ground-glow){animation:none!important}
+body.bika-v41 #crash .rocket-scene:not(.running) .rocket-main-flame{animation:none!important}
+body.bika-v41 .splash-glow,body.bika-v41 .orb-ring{animation:none!important}
+.v2-app{background:var(--ui-bg)!important;color:var(--ui-text)!important}
+.v2-app .game-arena{background-color:#0c1727!important}
+.v2-app .game-card{min-width:0}
+.v2-app .lobby-feature{overflow:hidden}
+.v2-app .bet-sheet{background:var(--ui-surface)!important}
+.v2-app .bottom-nav{padding-bottom:max(8px,env(safe-area-inset-bottom))!important}
+.v2-app [hidden]{display:none!important}
+@media(max-width:680px){
+  body.bika-v41 .content-shell{padding-inline:12px!important}
+  body.bika-v41 .hero-card{min-height:172px!important;padding:12px!important}
+  body.bika-v41 .hero-copy{padding:8px!important}
+  body.bika-v41 .hero-copy h1{font-size:clamp(23px,7vw,32px)!important;max-width:100%!important}
+  body.bika-v41 .hero-copy>p:not(.kicker){max-width:100%!important;font-size:12px!important}
+  body.bika-v41 .hero-actions button{min-height:44px!important;font-size:11px!important}
+  body.bika-v41 .game-tile h3{font-size:13px!important;line-height:1.4!important}
+  body.bika-v41 .game-tile small{font-size:11px!important;line-height:1.4!important;overflow-wrap:anywhere}
+  body.bika-v41 .game-tile>strong{font-size:10px!important}
+  body.bika-v41 .nav-tabs .tab span,.v2-app .nav-item>span:last-child{font-size:10px!important;line-height:1.35!important}
+  body.bika-v41 .wallet-pill b{font-size:11px!important;white-space:normal!important}
+  body.bika-v41 .bnp-content{padding-inline:12px!important}
+  body.bika-v41 .bnp-heading{line-height:1.4!important;overflow-wrap:anywhere}
+  body.bika-v41 .quick-bets button{min-height:40px!important}
+  body.bika-v41 .sound-dock{backdrop-filter:none!important}
+  body.bika-v41 #crash .rocket-inline-art{will-change:transform!important}
+  .v2-app .game-card{padding:12px!important}
+  .v2-app .game-title{font-size:13px!important;line-height:1.35!important}
+  .v2-app .game-sub{font-size:11px!important}
+}
+@media(max-width:360px){
+  body.bika-v41 .content-shell{padding-inline:8px!important}
+  body.bika-v41 .game-tile{padding:7px!important}
+  body.bika-v41 .nav-tabs .tab span,.v2-app .nav-item>span:last-child{font-size:9px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  body.bika-v41 *,body.bika-v41 *::before,body.bika-v41 *::after,.v2-app *,.v2-app *::before,.v2-app *::after{
+    animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;
+  }
+  /* Preserve scripted wheel spin transitions: result/pointer alignment must not be changed. */
+}

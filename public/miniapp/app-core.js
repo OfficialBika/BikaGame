@@ -158,7 +158,7 @@ const AudioFX = (() => {
 })();
 
 
-function setText(id, value) { const el = $(id); if (el) el.textContent = window.bikaTranslateText ? window.bikaTranslateText(value) : value; return el; }
+function setText(id, value) { const el = $(id); if (el) { const text = String((window.bikaTranslateText ? window.bikaTranslateText(value) : value) ?? ''); if (el.textContent !== text) el.textContent = text; } return el; }
 function setHTML(id, value) { const el = $(id); if (el) el.innerHTML = window.bikaTranslateText ? window.bikaTranslateText(value) : value; return el; }
 function setClass(id, value) { const el = $(id); if (el) el.className = value; return el; }
 function setBusy(btn, busy, label) {
@@ -195,7 +195,9 @@ async function api(path, body = {}) {
     $('notTelegram')?.classList.remove('hidden');
     clearInterval(pollTimer);
     clearTimeout(minesExpiryTimer);
-    cancelAnimationFrame(rafTimer);
+    stopRocketRaf();
+    rocketVisual?.setActive(false);
+    wheel3D?.setActive(false);
   }
   if (!res.ok || data.ok === false) { const err = new Error(data.message || data.error || 'Request failed'); err.payload = data; throw err; }
   return data;
@@ -236,7 +238,8 @@ function openPanel(id) {
   document.querySelectorAll('.panel').forEach((el) => el.classList.toggle('active', el.id === id));
   const navTarget = id === 'home' ? 'home' : (PANEL_TO_GAME[id] ? 'games' : null);
   if (navTarget) document.querySelectorAll('.nav-tabs .tab').forEach((el) => el.classList.toggle('active', el.dataset.b === navTarget));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  syncVisualLifecycle();
   const game = PANEL_TO_GAME[id];
   if (id === 'home') document.dispatchEvent(new Event('bika:home'));
   if (game && !sessionError) loadHistory(game).catch(() => null);
@@ -305,7 +308,7 @@ function rocketProgress(multiplier, phase) {
 async function ensureRocketVisual() {
   if (rocketVisual) return rocketVisual;
   if (rocketVisualReady) return rocketVisualReady;
-  rocketVisualReady = import('/miniapp/rocket-pixi-v1.js?v=20261007-v4')
+  rocketVisualReady = import('/miniapp/rocket-pixi-v1.js?v=20261206-ui1')
     .then((mod) => mod.createBikaRocketScene($('rocketCanvas')))
     .then((instance) => {
       rocketVisual = instance;
@@ -415,7 +418,7 @@ function renderRocket(status) {
     if (state === 'crashed') AudioFX.sfx('crash');
   }
   const scene = $('rocketScene');
-  if (scene) scene.className = `rocket-scene ${state || ''}`;
+  if (scene) scene.className = `rocket-scene ${state || ''}${rocketVisual ? ' pixi-ready' : ''}`;
   if (state === 'betting') {
     const left = Math.max(0, Number(round.secondsLeft || 0));
     setText('roundCountdown', left);
@@ -431,8 +434,7 @@ function renderRocket(status) {
     setText('crashState', 'CRASHED — next round coming');
     setHTML('crashResult', `💥 Crashed at <b>x${Number(round.crashPoint || round.multiplier || 1).toFixed(2)}</b>`);
   }
-  updateRocketFrame();
-  syncRocketVisual(round);
+  if (visualPanel('crash')) updateRocketFrame();
 }
 
 function updateRocketFrame() {
@@ -450,7 +452,7 @@ function updateRocketFrame() {
 
 let crashPollPending = false;
 async function pollCrash() {
-  if (crashPollPending || sessionError) return;
+  if (crashPollPending || sessionError || document.hidden) return;
   crashPollPending = true;
   try {
     renderRocket(await api('/api/mini/crash/status'));
@@ -464,19 +466,60 @@ async function pollCrash() {
   } finally { crashPollPending = false; }
 }
 
-function startRocketRaf() { if (rafTimer) cancelAnimationFrame(rafTimer); const tick = () => { updateRocketFrame(); rafTimer = requestAnimationFrame(tick); }; tick(); }
+// Render only the visible game, never a hidden panel or covered account screen.
+function visualPanel(id) {
+  return !document.hidden && !document.getElementById('bikaNavPage')?.classList.contains('open') &&
+    document.querySelector('.panel.active')?.id === id;
+}
+function stopRocketRaf() { if (rafTimer) cancelAnimationFrame(rafTimer); rafTimer = null; }
+function startRocketRaf() {
+  if (rafTimer || !visualPanel('crash') || sessionError) return;
+  let last = 0;
+  const tick = now => {
+    if (!visualPanel('crash') || sessionError) { rafTimer = null; return; }
+    if (now - last >= 32) { last = now; updateRocketFrame(); }
+    rafTimer = requestAnimationFrame(tick);
+  };
+  rafTimer = requestAnimationFrame(tick);
+}
+function syncVisualLifecycle() {
+  if (visualPanel('crash') && !sessionError) {
+    startRocketRaf();
+    // SVG is the default on mobile/reduced-motion; enhanced rendering is lazy on desktop.
+    if (!window.matchMedia('(max-width: 680px), (prefers-reduced-motion: reduce)').matches) {
+      ensureRocketVisual().then(instance => {
+        if (!instance) return;
+        instance.setActive(visualPanel('crash') && !sessionError);
+        $('rocketScene')?.classList.add('pixi-ready');
+        if (visualPanel('crash') && liveRound) syncRocketVisual(liveRound);
+      }).catch(() => null);
+    }
+  } else {
+    stopRocketRaf();
+    rocketVisual?.setActive(false);
+  }
+  if (visualPanel('wheel') && config?.wheel && !sessionError) {
+    loadWheel3D().then(instance => instance?.setActive(visualPanel('wheel') && !sessionError)).catch(() => null);
+  } else wheel3D?.setActive(false);
+}
+let pollingEnabled = false;
+function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
 function startPolling() {
-  if (pollTimer) clearInterval(pollTimer);
+  pollingEnabled = true;
+  stopPolling();
+  if (document.hidden || sessionError) return;
   pollCrash();
   pollTimer = setInterval(pollCrash, 850);
-  startRocketRaf();
-  // Progressive enhancement: keep the current SVG art if WebGL/Pixi fails.
-  ensureRocketVisual().then((instance) => {
-    if (!instance) return;
-    $('rocketScene')?.classList.add('pixi-ready');
-    if (liveRound) syncRocketVisual(liveRound);
-  }).catch(() => null);
+  syncVisualLifecycle();
 }
+document.addEventListener('bika:page', syncVisualLifecycle);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopPolling();
+  else if (pollingEnabled && !sessionError) startPolling();
+  syncVisualLifecycle();
+});
+window.addEventListener('pagehide', () => { stopPolling(); stopRocketRaf(); rocketVisual?.setActive(false); wheel3D?.setActive(false); });
+window.addEventListener('pageshow', event => { if (event.persisted && pollingEnabled && !sessionError) startPolling(); });
 
 async function placeCrashBet() { const btn = $('crashStartBtn'); setBusy(btn, true, 'Joining...'); try { renderRocket(await api('/api/mini/crash/bet', { bet: $('crashBet')?.value })); AudioFX.sfx('bet'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = !(liveRound?.state === 'betting') || !!liveRound?.me?.inRound; } }
 async function cashoutCrash() { const btn = $('cashoutBtn'); setBusy(btn, true, 'Cash Out...'); try { const data = await api('/api/mini/crash/cashout'); setBalance(data.balance); renderRocket(data); setHTML('crashResult', `🎉 Cash Out: <b>${fmt(data.payout)} ${coin()}</b> at <b>x${Number(data.effectiveMultiplier || 0).toFixed(2)}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = !(liveRound?.state === 'running' && liveRound?.me?.canCashout); } }
@@ -686,18 +729,19 @@ async function loadWheel3D() {
   // Telegram Android WebViews vary widely in WebGL support. Use the fully
   // rendered CSS wheel on phones so a failed/black WebGL canvas can never
   // replace the usable wheel with an empty disk.
-  if (window.matchMedia?.('(max-width: 680px)').matches || window.innerWidth <= 680) {
+  if (window.matchMedia?.('(max-width: 680px), (prefers-reduced-motion: reduce)').matches || window.innerWidth <= 680) {
     wheelFallbackBuild(config?.wheel?.segments || []);
     wheel3DReady = Promise.resolve(null);
     return wheel3DReady;
   }
-  wheel3DReady = import('/miniapp/wheel-three-v1.js?v=20261119-v54')
+  wheel3DReady = import('/miniapp/wheel-three-v1.js?v=20261206-ui1')
     .then((mod) => mod.createBikaWheel3D($('wheelDisk'), config?.wheel?.segments || []))
     .then((instance) => {
       if (!instance) throw new Error('Three.js wheel did not initialize');
       wheel3D = instance;
       $('wheelDisk')?.classList.remove('wheel-2d-fallback');
       wheel3D.refresh(config?.wheel?.segments || []);
+      wheel3D.setActive(visualPanel('wheel'));
       return wheel3D;
     })
     .catch((err) => {
@@ -713,7 +757,8 @@ function buildWheel() {
   const segments = config?.wheel?.segments || [];
   const legend = $('wheelLegend');
   if (legend) legend.innerHTML = segments.map((s, i) => `<span class="legend-${i}" style="--c:${escapeHtml(s.color || '#7e88ff')}">${escapeHtml(s.label || '')}</span>`).join('');
-  loadWheel3D().catch(() => null);
+  wheelFallbackBuild(segments);
+  if (visualPanel('wheel')) syncVisualLifecycle();
 }
 
 let wheelActionBusy = false;

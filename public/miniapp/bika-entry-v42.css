@@ -4,7 +4,7 @@
    so the BIKA mark never dominates the viewport or clips at the edges.
 */
 
-@import url('/miniapp/bika-reference-v41.css?v=20261007-v41');
+
 
 body.bika-v41{
   overflow-x:hidden;

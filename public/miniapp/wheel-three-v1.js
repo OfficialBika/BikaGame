@@ -11,6 +11,7 @@ export async function createBikaWheel3D(container, segments, options = {}) {
     spinTo(degrees, duration = 5200) { state.spinTo(degrees, duration); },
     refresh(nextSegments) { state.refresh(nextSegments); },
     resize() { state.resize(); },
+    setActive(active) { state.setActive(active); },
     destroy() { state.destroy(); }
   };
 }
@@ -30,9 +31,9 @@ function createScene(THREE, container, inputSegments, options) {
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     alpha: true,
-    powerPreference: 'high-performance'
+    powerPreference: 'low-power'
   });
-  renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(100, 100, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -534,8 +535,18 @@ function createScene(THREE, container, inputSegments, options) {
     renderer.setSize(w, h, false);
   }
 
+  let active = false;
+  let lastPaint = 0;
+  function setActive(next) {
+    if (destroyed || active === Boolean(next)) return;
+    active = Boolean(next);
+    if (active) { resize(); lastFrame = performance.now(); raf = requestAnimationFrame(tick); }
+    else cancelAnimationFrame(raf);
+  }
   function tick(now) {
-    if (destroyed) return;
+    if (destroyed || !active) return;
+    if (now - lastPaint < 32) { raf = requestAnimationFrame(tick); return; }
+    lastPaint = now;
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     if (spin) {
@@ -610,7 +621,7 @@ function createScene(THREE, container, inputSegments, options) {
   resize();
   window.addEventListener('resize', resize, { passive: true });
   container.addEventListener('pointermove', onPointerMove, { passive: true });
-  raf = requestAnimationFrame(tick);
+  renderer.render(scene, camera);
 
-  return { spinTo, refresh, resize, destroy };
+  return { spinTo, refresh, resize, destroy, setActive };
 }
