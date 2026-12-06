@@ -1,7 +1,7 @@
 (() => {
   const tg = window.Telegram?.WebApp,
     initData = tg?.initData || '',
-    CORE = '/miniapp/app-core.js?v=20261206-ui1',
+    CORE = '/miniapp/app-core.js?v=20261206-neon1',
     esc = (v) =>
       String(v ?? '').replace(/[&<>\"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[m]),
     usr = () => tg?.initDataUnsafe?.user || {},
@@ -43,7 +43,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       splash.classList.add('is-leaving');
       document.body.classList.remove('bika-splash-lock');
       setTimeout(() => splash.remove(), 520);
-    }, 480);
+    }, 120);
   }
   function page() {
     let p = document.getElementById('bikaNavPage');
@@ -54,12 +54,14 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       '<div class="bnp-shell"><header class="bnp-top"><button class="bnp-back" id="bnpBack" aria-label="Back">‹</button><div class="bnp-title"><small>BIKA PREMIUM</small><h1 id="bnpTitle">Page</h1></div></header><main class="bnp-content" id="bnpContent"></main></div>';
     document.body.appendChild(p);
     p.querySelector('#bnpBack').onclick = closePage;
+    p.addEventListener('keydown', event => { if (event.key === 'Escape') closePage(); });
     return p;
   }
   function closePage() {
     let p = document.getElementById('bikaNavPage');
     if (!p) return;
     p.classList.remove('open');
+    document.querySelector('.app-shell')?.removeAttribute('inert');
     document.body.style.overflow = '';
     document.dispatchEvent(new Event('bika:page'));
     setTimeout(() => {
@@ -73,6 +75,8 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     p.querySelector('#bnpTitle').textContent = title;
     p.querySelector('#bnpContent').innerHTML = html;
     p.classList.add('open');
+    document.querySelector('.app-shell')?.setAttribute('inert','');
+    p.scrollTop = 0;
     document.body.style.overflow = 'hidden';
     document.dispatchEvent(new Event('bika:page'));
     applyStaticMiniTranslations(p);
@@ -89,9 +93,9 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
   async function transfer(prefill = '') {
     openPage(
       'Transfer Balance',
-      '<div class="bnp-kicker">BIKA PAY</div><h2 class="bnp-heading">Send Balance</h2><section class="bnp-card wallet-card"><div class="wallet-label">YOUR AVAILABLE BALANCE</div><div class="bnp-balance" id="transferBalance">Loading…</div><div class="transfer-balance-hint">Available to transfer from your wallet</div><label class="wallet-label transfer-recipient-label">RECIPIENT WALLET ID</label><input id="transferWallet" class="wallet-input" autocomplete="off" autocapitalize="characters" placeholder="Bika527286282bdkqx" value="' +
+      '<div class="bnp-kicker">BIKA PAY</div><h2 class="bnp-heading">Send Balance</h2><section class="bnp-card wallet-card"><div class="wallet-label">YOUR AVAILABLE BALANCE</div><div class="bnp-balance" id="transferBalance">Loading…</div><div class="transfer-balance-hint">Available to transfer from your wallet</div><label for="transferWallet" class="wallet-label transfer-recipient-label">RECIPIENT WALLET ID</label><input id="transferWallet" class="wallet-input" autocomplete="off" autocapitalize="characters" placeholder="Bika527286282bdkqx" value="' +
         esc(prefill) +
-        '"><div id="recipientPreview" class="recipient-preview"></div><label class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
+        '"><div id="recipientPreview" class="recipient-preview"></div><label for="transferAmount" class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
     );
     const wid = document.getElementById('transferWallet'),
       preview = document.getElementById('recipientPreview'),
@@ -261,7 +265,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
         '</b></div></div>'
     );
   }
-  function games(query=''){const q=String(query||'').trim().toLowerCase();const all=[['crash','🚀 Rocket Crash','Live multiplayer rounds','game-card-crash'],['slot','🎰 Premium Slot','Lucky reels and jackpot','game-card-slot'],['plinko','🟡 Plinko','Drop and multiply','game-card-plinko'],['wheel','🎡 Lucky Wheel','Spin for daily rewards','game-card-wheel'],['mines','💣 Web Mines','Open gems and cash out safely','game-card-mines']];const visible=all.filter(x=>!q||x.slice(1,3).join(' ').toLowerCase().includes(q));openPage('Games','<div class="bnp-kicker">BIKA GAME LIBRARY</div><h2 class="bnp-heading">Choose a Game</h2><label class="games-search-label" for="gamesSearchInput">SEARCH GAMES</label><input id="gamesSearchInput" class="wallet-input games-search-input" type="search" placeholder="Find a game..." value="'+esc(query)+'" autocomplete="off"><div class="games-search-meta" id="gamesSearchMeta">'+visible.length+' games available</div><div class="games-page-grid" id="gamesSearchGrid">'+visible.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('')+'</div><div class="games-search-empty" id="gamesSearchEmpty" '+(visible.length?'hidden':'')+'>No games match your search.</div>');const content=document.getElementById('bnpContent'),input=document.getElementById('gamesSearchInput'),grid=document.getElementById('gamesSearchGrid'),meta=document.getElementById('gamesSearchMeta'),empty=document.getElementById('gamesSearchEmpty');if(input){input.focus({preventScroll:true});input.oninput=()=>{const term=input.value.trim().toLowerCase();const matches=all.filter(x=>!term||x.slice(1,3).join(' ').toLowerCase().includes(term));grid.innerHTML=matches.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('');meta.textContent=matches.length+' games available';empty.hidden=matches.length>0;bindGameButtons()}}function bindGameButtons(){document.querySelectorAll('#bikaNavPage [data-game]').forEach(b=>b.onclick=()=>{let g=b.dataset.game;closePage();setTimeout(()=>window.openPanel?.(g),220)})}bindGameButtons()}
+  function games(query=''){const q=String(query||'').trim().toLowerCase();const all=[['crash','🚀 Rocket Crash','Live multiplayer rounds','game-card-crash'],['slot','🎰 Premium Slot','Lucky reels and jackpot','game-card-slot'],['plinko','🟡 Plinko','Drop and multiply','game-card-plinko'],['wheel','🎡 Lucky Wheel','Spin for daily rewards','game-card-wheel'],['mines','💣 Web Mines','Open gems and cash out safely','game-card-mines']];const visible=all.filter(x=>!q||x.slice(1,3).join(' ').toLowerCase().includes(q));openPage('Games','<div class="bnp-kicker">BIKA GAME LIBRARY</div><h2 class="bnp-heading">Choose a Game</h2><label class="games-search-label" for="gamesSearchInput">SEARCH GAMES</label><input id="gamesSearchInput" class="wallet-input games-search-input" type="search" placeholder="Find a game..." value="'+esc(query)+'" autocomplete="off"><div class="games-search-meta" id="gamesSearchMeta">'+visible.length+' games available</div><div class="games-page-grid" id="gamesSearchGrid">'+visible.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('')+'</div><div class="games-search-empty" id="gamesSearchEmpty" '+(visible.length?'hidden':'')+'>No games match your search.</div>');const content=document.getElementById('bnpContent'),input=document.getElementById('gamesSearchInput'),grid=document.getElementById('gamesSearchGrid'),meta=document.getElementById('gamesSearchMeta'),empty=document.getElementById('gamesSearchEmpty');if(input){input.oninput=()=>{const term=input.value.trim().toLowerCase();const matches=all.filter(x=>!term||x.slice(1,3).join(' ').toLowerCase().includes(term));grid.innerHTML=matches.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('');meta.textContent=matches.length+' games available';empty.hidden=matches.length>0;bindGameButtons()}}function bindGameButtons(){document.querySelectorAll('#bikaNavPage [data-game]').forEach(b=>b.onclick=()=>{let g=b.dataset.game;closePage();window.openPanel?.(g)})}bindGameButtons()}
   function top() {
     let x = usr(),
       a = document.getElementById('avatarText'),

@@ -20,6 +20,7 @@ const mock = {
   '/api/mini/me':{ok:true,user},
   '/api/mini/background-music':{ok:true,enabled:false},
   '/api/mini/history':{ok:true,items:[]},
+  '/api/mini/wallet/transfers':{ok:true,items:[]},
   '/api/mini/wallet':{ok:true,wallet:{balance:user.balance,walletId:'BIKA-FIXTURE',maskedWalletId:'••••TURE'}},
   '/api/mini/mines/status':{ok:true,game:null,balance:user.balance},
   '/api/mini/wheel/daily-status':{ok:true,available:true,baseReward:10,dateKey:'2026-12-06'},
@@ -69,7 +70,7 @@ async function main() {
       assert.equal(await page.locator('#wheelDisk .wheel-mark').count(),10);
       await page.evaluate(()=>window.openPanel('home'));
       // Account overlay routes retain their original action bindings.
-      for(const tab of ['games','wallet','history','profile']){
+      for(const tab of ['games','wallet','history','profile','settings']){
         await page.locator('[data-nav="'+tab+'"]:visible').first().click();
         await capture(tab,'#bikaNavPage.open');
         if(tab==='games'){
@@ -88,15 +89,14 @@ async function main() {
       assert.equal(maxPolls,1,'overlapping v1 status requests');
       await page.goto(origin+'/miniapp/v2');
       await page.locator('#bikaSplash').waitFor({state:'hidden'});
-      await capture('v2-home','#screen-home.is-active');
-      for(const tab of ['games','activity','wallet','profile']){
-        await page.locator('.bottom-nav [data-nav="'+tab+'"]').click();
-        await capture('v2-'+tab,'#screen-'+tab+'.is-active');
+      await page.waitForFunction(()=>document.querySelector('#stickyBalanceText')?.textContent.includes('123,456'));
+      await capture('v2-home','#home.active');
+      for(const id of ['crash','slot','plinko','wheel','mines']){
+        await page.evaluate(id=>window.openPanel(id),id);
+        await capture('v2-'+id,'#'+id+'.active');
       }
-      await page.locator('.bottom-nav [data-nav="games"]').click();
-      await page.locator('#allGames [data-game="rocket"]').click();
-      await capture('v2-rocket','#screen-game.is-active');
-      assert.equal(await page.locator('#livePlayersCount').count(),1,'live player count node must survive polling');
+      assert.equal(await page.locator('#gameLibrary .game-tile').count(),5);
+      assert.equal(await page.locator('link[rel="stylesheet"]').count(),1);
       assert.deepEqual(errors,[],'uncaught browser errors at width '+width);
       assert.deepEqual(unexpected,[],'unmocked API calls at width '+width);
       await context.close();

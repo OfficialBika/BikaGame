@@ -49,17 +49,16 @@ jobs:
       - name: Run sports bet cutoff and draw tests
         run: node --test src/services/sportsEventBetGuard.test.js
 
-      - name: Check Mini App v2 entry and authenticated integration
+      - name: Check unified Mini App entry and authenticated integration
         run: |
-          test -f public/miniapp/v2/index.html
-          test -f public/miniapp/v2/v2.css
-          test -f public/miniapp/v2/game-ui.css
-          test -f public/miniapp/v2/v2.js
-          node --check public/miniapp/v2/v2.js
-          grep -q "api('/api/mini/crash/status')" public/miniapp/v2/v2.js
-          grep -q "api('/api/mini/crash/bet'" public/miniapp/v2/v2.js
-          grep -q "api('/api/mini/crash/cashout')" public/miniapp/v2/v2.js
-          grep -q "X-Telegram-Init-Data" public/miniapp/v2/v2.js
+          test -f public/miniapp/neon.css
+          cmp public/miniapp/index.html public/miniapp/v2/index.html
+          node --check public/miniapp/app.js
+          node --check public/miniapp/app-core.js
+          grep -q "api('/api/mini/crash/status')" public/miniapp/app-core.js
+          grep -q "api('/api/mini/crash/bet'" public/miniapp/app-core.js
+          grep -q "api('/api/mini/crash/cashout'" public/miniapp/app-core.js
+          grep -q "X-Telegram-Init-Data" public/miniapp/app-core.js
           node --check src/web/miniAppRoutes.js
           grep -Fq '/miniapp/v2' src/web/miniAppRoutes.js
           grep -Fq "path.join(publicDir, 'v2', 'index.html')" src/web/miniAppRoutes.js

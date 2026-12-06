@@ -486,7 +486,7 @@ function syncVisualLifecycle() {
   if (initData && visualPanel('crash') && !sessionError) {
     startRocketRaf();
     // SVG is the default on mobile/reduced-motion; enhanced rendering is lazy on desktop.
-    if (!window.matchMedia('(max-width: 680px), (prefers-reduced-motion: reduce)').matches) {
+    if (window.matchMedia('(min-width: 1200px) and (prefers-reduced-motion: no-preference)').matches) {
       ensureRocketVisual().then(instance => {
         if (!instance) return;
         instance.setActive(visualPanel('crash') && !sessionError);
@@ -664,7 +664,7 @@ function spinWheelTo(segmentIndex, stopAngleDegrees, mode = 'paid') {
   wheelRotation += extraTurns * 360 + delta;
   const duration = mode === 'daily' ? 5850 : 5250;
   const disk = $('wheelDisk');
-  if (disk) disk.dataset.activeIndex = String(segmentIndex ?? '');
+  if (disk) { disk.dataset.activeIndex = String(segmentIndex ?? ''); disk.style.setProperty('--spin-duration', duration + 'ms'); }
   const animate = (instance) => {
     if (instance?.spinTo) {
       instance.spinTo(wheelRotation, duration);
@@ -729,7 +729,7 @@ async function loadWheel3D() {
   // Telegram Android WebViews vary widely in WebGL support. Use the fully
   // rendered CSS wheel on phones so a failed/black WebGL canvas can never
   // replace the usable wheel with an empty disk.
-  if (window.matchMedia?.('(max-width: 680px), (prefers-reduced-motion: reduce)').matches || window.innerWidth <= 680) {
+  if (window.matchMedia?.('(max-width: 1199px), (prefers-reduced-motion: reduce)').matches || window.innerWidth < 1200) {
     wheelFallbackBuild(config?.wheel?.segments || []);
     wheel3DReady = Promise.resolve(null);
     return wheel3DReady;
@@ -740,6 +740,7 @@ async function loadWheel3D() {
       if (!instance) throw new Error('Three.js wheel did not initialize');
       wheel3D = instance;
       $('wheelDisk')?.classList.remove('wheel-2d-fallback');
+      $('wheelDisk')?.style.removeProperty('background');
       wheel3D.refresh(config?.wheel?.segments || []);
       wheel3D.setActive(visualPanel('wheel'));
       return wheel3D;
@@ -851,6 +852,7 @@ window.openPanel = openPanel;
 
 async function init() {
   tg?.ready?.(); tg?.expand?.();
+  try { tg?.setHeaderColor?.('#080a17'); tg?.setBackgroundColor?.('#080a17'); } catch (_) {}
   if (!initData) $('notTelegram')?.classList.remove('hidden');
   AudioFX.init();
   bindEvents();
