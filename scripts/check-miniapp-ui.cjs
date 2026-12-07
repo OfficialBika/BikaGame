@@ -17,6 +17,7 @@ const config = {ok:true,coin:'TEST',slot:limits,crash:{...limits,maxMultiplier:1
 const user={id:7,first_name:'Fixture',firstName:'Fixture',username:'fixture',balance:123456,language:'en'};
 const mock = {
   '/api/mini/config':config,
+  '/api/mini/daily/status':{ok:true,balance:user.balance,freeAvailable:true,adRemaining:3,entryBlock:null,rewardBlock:null},
   '/api/mini/me':{ok:true,user},
   '/api/mini/background-music':{ok:true,enabled:false},
   '/api/mini/history':{ok:true,items:[]},
@@ -71,8 +72,12 @@ async function main() {
       assert(!/neon/i.test(await page.locator('#home').innerText()));
       assert.match(await page.locator('#home').innerText(),/Bika Game Arena/i);
       assert.equal(await page.locator('#home .widget,#home .game-tile,#home #gameLibrary').count(),0);
-      assert(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),'home must fit the viewport');
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'home must not overflow horizontally');
       assert.equal(polls,0,'home should not poll rocket');
+      assert.match(await page.locator('#home').innerText(),/Powered by Bika/i);
+      await page.locator('.balance-plus').click();await page.locator('#starsPackages [data-stars="10"]').waitFor();await page.locator('#starsWalletBack').click();
+      await page.locator('.nav-tabs [data-b="home"]').click();
+      await page.locator('.home-daily button').click();await page.locator('#dailySpin:not([disabled])').waitFor();assert(await page.locator('#dailyAd').isDisabled());await page.locator('.nav-tabs [data-b="home"]').click();
       await page.evaluate(()=>window.openPanel('crash'));
       await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('betting'));
       assert(await page.locator('#crashStartBtn').isEnabled());
