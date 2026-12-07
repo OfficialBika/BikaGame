@@ -76,6 +76,16 @@ async function main() {
       assert(await page.locator('.balance-plus').isVisible());
       assert.equal(await page.locator('.balance-plus svg').count(),1);
       assert.equal(await page.locator('.home-daily-icon svg').count(),1);
+      assert.equal(await page.locator('.home-daily-icon .giftbox-icon').count(),1);
+      assert.equal(await page.locator('.daily-chevron svg').count(),1);
+      const giftGeometry=await page.locator('.home-daily').evaluate(card=>{
+        const rect=sel=>card.querySelector(sel).getBoundingClientRect();
+        const a=rect('.home-daily-icon'),b=rect('.home-daily-copy'),c=rect('.daily-chevron'),d=rect('.daily-chevron svg'),r=rect('.daily-card-range');
+        const cy=x=>x.top+x.height/2,cx=x=>x.left+x.width/2;
+        return {aligned:Math.abs(cy(a)-cy(b))<=1&&Math.abs(cy(c)-cy(b))<=1,arrowCentered:Math.abs(cy(c)-cy(d))<=1&&Math.abs(cx(c)-cx(d))<=1,square:Math.abs(c.width-c.height)<=1,nonOverlapping:a.right<=b.left+1&&b.right<=c.left+1,rangeInside:r.left>=b.left-1&&r.right<=b.right+1};
+      });
+      assert.deepEqual(giftGeometry,{aligned:true,arrowCentered:true,square:true,nonOverlapping:true,rangeInside:true},'Daily Gift layout at '+width+'px');
+
       assert.match(await page.locator('#home').innerText(),/Powered by Bika/);
       await page.locator('.home-daily').click();
       await page.locator('#dailyFree:enabled').waitFor();

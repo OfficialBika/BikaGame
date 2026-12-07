@@ -114,3 +114,17 @@ body{background:radial-gradient(ellipse at 75% 0,#3c216b55,transparent 520px),ra
 .daily-result{background:#181a32bb;border:1px solid #8c70b680;border-radius:12px;padding:10px 8px;font-size:13px;display:grid;place-items:center}.daily-actions #dailyFree:not(:disabled){background:linear-gradient(120deg,#8effe5,#9bb7ff);box-shadow:0 0 15px #6cf9e34d}.daily-actions #dailyAd:not(:disabled){background:linear-gradient(120deg,#b69aff,#efadeb);color:#261a39;box-shadow:0 0 15px #d591fa55;border-color:#e5c5ff}.daily-actions button:disabled{box-shadow:none;opacity:.55}.daily-meta{line-height:1.6}
 @media(max-width:420px){.balance-plus{width:34px;min-height:36px;border-radius:10px}.balance-plus svg{width:20px;height:20px}.home-daily{grid-template-columns:53px minmax(0,1fr) 25px;padding:10px 12px;gap:4px 9px}.home-daily-icon{width:53px;height:53px}.home-daily-copy strong{font-size:20px}.daily-chevron{width:25px;height:25px}.daily-card-range{font-size:12px}.games-page-grid{gap:9px}.games-page-card{padding:10px}.daily-neon-card{padding:13px}}
 @media(prefers-reduced-motion:reduce){.home-daily:before{animation:none}.balance-plus,.games-page-card{transition:none}.games-page-card:hover{transform:none}}
+
+/* Daily gift: one grid row keeps icon, copy and SVG chevron vertically centered. */
+.home-daily{grid-template-columns:72px minmax(0,1fr) 38px;grid-template-rows:auto;align-items:center;gap:12px;padding:14px 16px}
+.home-daily-icon{grid-column:1;grid-row:1;align-self:center;justify-self:center;width:72px;height:72px;filter:none}
+.home-daily-icon .giftbox-icon{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 6px #b49aff80) drop-shadow(0 0 11px #6cf9ef40)}
+.home-daily-copy{grid-column:2;grid-row:1;display:grid;align-content:center;gap:4px;min-width:0}
+.home-daily-copy small,.home-daily-copy .daily-eyebrow{margin:0;line-height:1.35}
+.home-daily-copy .daily-card-range{grid-column:auto;margin-top:2px;line-height:1.25;gap:4px 6px}
+.home-daily-copy .daily-card-range small{font-size:8px;line-height:1.25;color:#d6c6ee}
+.daily-chevron{grid-column:3;grid-row:1;justify-self:end;align-self:center;display:grid;place-items:center;width:38px;height:38px;padding:0;line-height:1;box-sizing:border-box;border-radius:50%;border:1px solid #92e9e388;background:radial-gradient(circle at 35% 25%,#b1fff123,#8af7e910);box-shadow:0 0 11px #70ffee24,inset 0 0 7px #70ffee16}
+.daily-chevron svg{display:block;width:19px;height:19px;flex:none}
+[dir="rtl"] .daily-chevron svg{transform:scaleX(-1)}
+@media(max-width:420px){.home-daily{grid-template-columns:60px minmax(0,1fr) 32px;padding:12px 11px;gap:9px}.home-daily-icon{width:60px;height:60px}.home-daily-copy strong{font-size:20px}.daily-chevron{width:32px;height:32px}.daily-chevron svg{width:17px;height:17px}}
+@media(max-width:340px){.home-daily{grid-template-columns:49px minmax(0,1fr) 29px;gap:7px;padding:10px}.home-daily-icon{width:49px;height:49px}.daily-chevron{width:29px;height:29px}.home-daily-copy strong{font-size:18px}}
