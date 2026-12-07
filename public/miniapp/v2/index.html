@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#080a17">
   <meta name="description" content="BIKA Game Arena — premium Telegram gaming experience.">
   <title>BIKA Game Arena</title>
-  <link rel="stylesheet" href="/miniapp/neon.css?v=20261207-wallet3">
+  <link rel="stylesheet" href="/miniapp/neon.css?v=20261207-daily1">
 </head>
 <body class="bika-neon" data-bika-game="home">
   <div id="bikaSplash" class="splash" role="status" aria-label="Loading BIKA Game Arena">
@@ -35,7 +35,7 @@
         <button class="side-item" data-nav="referral"><span>↗</span>Referral</button>
         <button class="side-item" data-nav="settings"><span>⚙</span>Settings</button>
       </nav>
-      <button class="bonus-card" data-open="wheel"><span class="bonus-icon">🎁</span><span><b>Daily Bonus</b><small>Claim your reward</small></span><strong id="sidebarDailyStatus">—</strong></button>
+      <button class="bonus-card" data-nav="daily"><span class="bonus-icon">🎁</span><span><b>Daily Bonus</b><small>Claim your reward</small></span><strong id="sidebarDailyStatus">—</strong></button>
     </aside>
 
     <section class="content-shell">
@@ -48,7 +48,7 @@
             <div id="avatarText" class="avatar">B</div>
             <div><b id="playerNameText">Loading...</b><small id="playerTier">PLAYER</small></div>
           </div>
-          <div class="wallet-pill"><span>Balance</span><b id="stickyBalanceText">—</b></div>
+          <div class="wallet-pill"><button class="balance-plus" data-nav="topup" aria-label="Top Up Balance">+</button><div><span>Balance</span><b id="stickyBalanceText">—</b></div></div>
           <button class="deposit-btn" data-nav="wallet">Wallet</button>
           <button class="telegram-btn" data-nav="telegram" aria-label="Open Telegram bot">↗</button><button class="top-settings" data-nav="settings" aria-label="Settings">⚙</button>
         </div>
@@ -72,8 +72,9 @@
               <g fill="#d9ffff"><circle cx="35" cy="62" r="2.5"/><circle cx="283" cy="185" r="3"/><circle cx="255" cy="32" r="2"/><path d="M52 178v14m-7-7h14M269 70v14m-7-7h14" stroke="#dcffff" stroke-width="1.5"/></g>
             </svg>
           </div>
-          <div class="landing-copy"><p class="landing-kicker">BIKA GAME ARENA</p><h1>Welcome to <span>Bika Game Arena</span></h1><p class="landing-description">Your next-generation Telegram experience.</p><div class="landing-divider" aria-hidden="true"></div><small>OFFICIAL MINI APP</small></div>
+          <div class="landing-copy"><p class="landing-kicker">BIKA GAME ARENA</p><h1>Welcome to <span>Bika Game Arena</span></h1><p class="landing-description">Your next-generation Telegram experience.</p><div class="landing-divider" aria-hidden="true"></div><small>Powered by Bika</small></div>
         </div>
+        <section class="home-daily"><div><span class="landing-kicker">DAILY BONUS</span><h2>Daily Rewards</h2><small>Free spin &amp; optional ad rewards</small></div><button data-nav="daily" class="bnp-action">🎁 OPEN</button></section>
       </section>
 
       <section id="crash" class="panel game-panel">
@@ -234,7 +235,7 @@
   </main>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="/miniapp/assets/wallet-history.js?v=20261207-wallet3"></script>
-  <script defer src="/miniapp/app.js?v=20261207-wallet3"></script>
+  <script defer src="/miniapp/assets/wallet-history.js?v=20261207-daily1"></script>
+  <script defer src="/miniapp/app.js?v=20261207-daily1"></script>
 </body>
 </html>
