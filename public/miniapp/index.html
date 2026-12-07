@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#080a17">
   <meta name="description" content="BIKA Game Arena — premium Telegram gaming experience.">
   <title>BIKA Game Arena</title>
-  <link rel="stylesheet" href="/miniapp/neon.css?v=20261207-n2">
+  <link rel="stylesheet" href="/miniapp/neon.css?v=20261207-orbit1">
 </head>
 <body class="bika-neon" data-bika-game="home">
   <div id="bikaSplash" class="splash" role="status" aria-label="Loading BIKA Game Arena">
@@ -77,105 +77,74 @@
       </section>
 
       <section id="crash" class="panel game-panel">
-        <div class="game-page-head rocket-page-head">
-          <button class="back-home" data-open="home">‹ Home</button>
-          <div class="rocket-head-copy">
-            <p class="kicker">LIVE GAME</p>
-            <h2><span class="rocket-head-icon">🚀</span> Rocket Crash</h2>
-            <small>Ride the rocket. Cash out before it crashes.</small>
-          </div>
+        <header class="game-page-head rocket-page-head">
+          <button class="back-home" data-open="home" aria-label="Back to home">‹ Home</button>
+          <div class="rocket-head-copy"><p class="kicker">BIKA / ORBIT</p><h2>Rocket Crash</h2><small>Live flight arena</small></div>
           <span class="status-chip rocket-live-chip"><i></i> LIVE</span>
-          <div class="rocket-head-actions"><span class="rocket-icon-btn" aria-label="Online players">◉ <span id="rocketOnlineCount">—</span></span><button type="button" class="rocket-icon-btn" aria-label="Refresh round" data-refresh-history="rocket">↻</button></div>
-        </div>
-
+        </header>
         <div class="rocket-workspace">
-          <main class="rocket-main-card">
+          <div class="rocket-main-card">
             <div class="rocket-stage-top">
-              <div><span class="rocket-round-pill">ROUND <b id="roundTitle">#—</b></span><span class="rocket-phase-pill" id="phaseChip">BET</span></div>
-              <div id="rocketStageStatus" class="rocket-stage-status">BETTING OPEN <b>•</b> AUTO</div>
+              <div><span class="rocket-round-pill">ROUND <b id="roundTitle">#—</b></span><span id="phaseChip" class="rocket-phase-pill">CONNECTING</span></div>
+              <span class="rocket-icon-btn"><i></i><span id="rocketOnlineCount">—</span> online</span>
             </div>
-
-            <div id="rocketScene" class="rocket-scene betting">
-              <div id="rocketCanvas" class="rocket-pixi-host" aria-hidden="true"></div>
-              <svg id="rocketTrajectory" class="rocket-trajectory" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <path id="rocketTrajectoryGlow" d="M 6 87 Q 45 67 88 15" pathLength="100" />
-                <path id="rocketTrajectoryPath" d="M 6 87 Q 45 67 88 15" pathLength="100" />
-              </svg>
-              <svg id="rocketArt" class="rocket-inline-art" viewBox="-35 -20 270 160" aria-hidden="true">
+            <div id="rocketScene" class="rocket-scene connecting">
+              <svg class="orbit-sky" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                 <defs>
-                  <linearGradient id="raBody" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stop-color="#ffffff"/><stop offset=".28" stop-color="#d9edf8"/>
-                    <stop offset=".62" stop-color="#7890a7"/><stop offset="1" stop-color="#172338"/>
-                  </linearGradient>
-                  <linearGradient id="raFin" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stop-color="#ff5eaa"/><stop offset=".55" stop-color="#ff2c68"/><stop offset="1" stop-color="#9c164e"/>
-                  </linearGradient>
-                  <radialGradient id="raWindow" cx=".34" cy=".28">
-                    <stop offset="0" stop-color="#eaffff"/><stop offset=".22" stop-color="#6beaff"/>
-                    <stop offset=".62" stop-color="#2471db"/><stop offset="1" stop-color="#0a1736"/>
-                  </radialGradient>
-                  <linearGradient id="raFlame" x1="0" y1=".5" x2="1" y2=".5">
-                    <stop offset="0" stop-color="#ff3a62" stop-opacity="0"/>
-                    <stop offset=".18" stop-color="#ff5c36"/><stop offset=".48" stop-color="#ffcb48"/><stop offset=".72" stop-color="#fff9cf"/><stop offset="1" stop-color="#ffffff"/>
-                  </linearGradient>
-                  <filter id="raGlow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-                  <filter id="raSoft"><feGaussianBlur stdDeviation="10"/></filter>
+                  <radialGradient id="orbitPlanet"><stop stop-color="#7167ff"/><stop offset=".62" stop-color="#29245f"/><stop offset="1" stop-color="#10152f"/></radialGradient>
+                  <linearGradient id="orbitRing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#64fff4"/><stop offset="1" stop-color="#b96aff"/></linearGradient>
+                  <radialGradient id="orbitNebula"><stop stop-color="#9752fb" stop-opacity=".5"/><stop offset="1" stop-color="#9752fb" stop-opacity="0"/></radialGradient>
                 </defs>
-                <g class="rocket-art-glow" filter="url(#raGlow)">
-                  <path class="rocket-main-flame" d="M18 60 C-3 49,-14 49,-28 60 C-10 71,1 71,18 60Z" fill="url(#raFlame)" opacity=".95"/>
-                  <path class="rocket-fin rocket-fin-top" d="M31 49 L11 24 L39 35 L52 50Z" fill="url(#raFin)" stroke="#ff9ac2" stroke-width="2"/>
-                  <path class="rocket-fin rocket-fin-bottom" d="M31 71 L11 96 L40 84 L53 69Z" fill="url(#raFin)" stroke="#ff799f" stroke-width="2"/>
-                  <path class="rocket-body" d="M30 60 C35 36,68 21,119 30 C150 36,179 49,202 60 C179 71,150 84,119 90 C68 99,35 84,30 60Z"
-                        fill="url(#raBody)" stroke="#ffffff" stroke-width="2.3"/>
-                  <path d="M60 37 C89 28,128 31,158 42" fill="none" stroke="#ffffff" stroke-opacity=".42" stroke-width="4" stroke-linecap="round"/>
-                  <path d="M190 49 L216 60 L190 71 L199 60Z" fill="#ffffff"/>
-                  <circle class="rocket-window" cx="117" cy="57" r="17" fill="#12233e" stroke="#8fefff" stroke-width="3"/>
-                  <circle class="rocket-window-core" cx="117" cy="57" r="12" fill="url(#raWindow)"/>
-                  <circle cx="112" cy="51" r="4" fill="#ffffff" opacity=".92"/>
-                  <circle cx="201" cy="60" r="5" fill="#ff57d2"/>
-                </g>
-                <ellipse class="rocket-ground-glow" cx="72" cy="104" rx="74" ry="10" fill="#22dfff" opacity=".10" filter="url(#raSoft)"/>
+                <ellipse cx="285" cy="88" rx="160" ry="110" fill="url(#orbitNebula)"/>
+                <g fill="#e5ecff" opacity=".65"><circle cx="29" cy="13" r="1.7"/><circle cx="126" cy="74" r="0.7"/><circle cx="223" cy="135" r="0.7"/><circle cx="320" cy="196" r="0.7"/><circle cx="23" cy="257" r="0.7"/><circle cx="120" cy="28" r="0.7"/><circle cx="217" cy="89" r="0.7"/><circle cx="314" cy="150" r="1.7"/><circle cx="17" cy="211" r="0.7"/><circle cx="114" cy="272" r="0.7"/><circle cx="211" cy="43" r="0.7"/><circle cx="308" cy="104" r="0.7"/><circle cx="11" cy="165" r="0.7"/><circle cx="108" cy="226" r="0.7"/><circle cx="205" cy="287" r="1.7"/><circle cx="302" cy="58" r="0.7"/><circle cx="5" cy="119" r="0.7"/><circle cx="102" cy="180" r="0.7"/><circle cx="199" cy="241" r="0.7"/><circle cx="296" cy="12" r="0.7"/><circle cx="393" cy="73" r="0.7"/><circle cx="96" cy="134" r="1.7"/><circle cx="193" cy="195" r="0.7"/><circle cx="290" cy="256" r="0.7"/><circle cx="387" cy="27" r="0.7"/><circle cx="90" cy="88" r="0.7"/><circle cx="187" cy="149" r="0.7"/><circle cx="284" cy="210" r="0.7"/><circle cx="381" cy="271" r="1.7"/><circle cx="84" cy="42" r="0.7"/><circle cx="181" cy="103" r="0.7"/><circle cx="278" cy="164" r="0.7"/><circle cx="375" cy="225" r="0.7"/><circle cx="78" cy="286" r="0.7"/><circle cx="175" cy="57" r="0.7"/><circle cx="272" cy="118" r="1.7"/></g>
+                <g transform="translate(343 68) rotate(-22)"><ellipse rx="67" ry="17" fill="none" stroke="#a687ff" opacity=".45" stroke-width="2"/><circle r="40" fill="url(#orbitPlanet)" stroke="#9a8bfa" stroke-opacity=".55"/><path d="M-67 0A67 17 0 0 0 67 0" fill="none" stroke="url(#orbitRing)" stroke-width="2.5" opacity=".8"/></g>
+                <path d="M0 267Q200 230 400 267V300H0Z" fill="#111c3d"/><path d="M0 267Q200 230 400 267" fill="none" stroke="#557cc5" stroke-opacity=".55" stroke-width="2"/>
               </svg>
-              <div class="rocket-vignette" aria-hidden="true"></div>
-              <div class="rocket-top-left-badge">BIKA <span>CRASH</span></div>
-              <div id="roundCountdown" class="countdown-bubble">15</div>
-              <div class="rocket-graph-label graph-y1">5.00x</div>
-              <div class="rocket-graph-label graph-y2">3.00x</div>
-              <div class="rocket-graph-label graph-y3">1.50x</div>
-              <div class="rocket-axis axis-a">START</div><div class="rocket-axis axis-e">FLIGHT</div>
-              <div class="rocket-live-dot"><i></i> LIVE</div>
-              <div id="crashMultiplier" class="rocket-multiplier">x1.00</div>
-              <div id="crashState" class="rocket-state">Bet time — 15s</div>
-              <div class="rocket-bottom-glow" aria-hidden="true"></div>
-              <div id="rocketRunTag" class="rocket-run-tag">● WAITING FOR LAUNCH</div>
+              <div class="orbit-grid" aria-hidden="true"></div>
+              <svg id="rocketTrajectory" class="rocket-trajectory" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <defs><linearGradient id="orbitTrail" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#b77cff"/><stop offset=".6" stop-color="#6ba5ff"/><stop offset="1" stop-color="#64fff1"/></linearGradient></defs>
+                <path class="orbit-guide" d="M12 83 Q54 83 88 21"/>
+                <path id="rocketTrajectoryGlow" d="M12 83 Q54 83 88 21" pathLength="100"/>
+                <path id="rocketTrajectoryPath" d="M12 83 Q54 83 88 21" pathLength="100"/>
+              </svg>
+              <svg id="rocketArt" class="rocket-inline-art orbit-ship" viewBox="-52 -34 142 68" aria-hidden="true">
+                <defs><linearGradient id="orbitHull" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".43" stop-color="#c5e5ff"/><stop offset="1" stop-color="#667bb7"/></linearGradient><linearGradient id="orbitWing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5a3ff"/><stop offset="1" stop-color="#7966ff"/></linearGradient><linearGradient id="orbitExhaust"><stop stop-color="#8b50ff" stop-opacity="0"/><stop offset=".45" stop-color="#7f8dff"/><stop offset=".8" stop-color="#50fff0"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+                <g class="orbit-flame"><path d="M-5-8Q-33-13-48 0Q-28 13-5 8Z" fill="url(#orbitExhaust)"/><path d="M-9-4Q-24-7-35 0Q-24 7-9 4Z" fill="#a9ffff"/></g>
+                <path d="M9-10L-7-25L19-22L33-10M9 10L-7 25L19 22L33 10" fill="url(#orbitWing)" stroke="#d5b7ff" stroke-width="1.3"/>
+                <path d="M0-9L9-12L9 12L0 9Z" fill="#647cb2" stroke="#b4d5ff"/>
+                <path d="M7 0Q15-19 44-16Q66-13 83 0Q66 13 44 16Q15 19 7 0Z" fill="url(#orbitHull)" stroke="#f0faff" stroke-width="1.2"/>
+                <path d="M66-9Q76-5 83 0Q76 5 66 9L69 0Z" fill="#ad85ff"/>
+                <circle cx="43" cy="0" r="10" fill="#182c53" stroke="#65fff2" stroke-width="2.5"/><circle cx="40" cy="-3" r="3" fill="#d9ffff"/><path d="M14-8L21-10M14 8L21 10" stroke="#5768af" stroke-width="2"/>
+              </svg>
+              <div class="orbit-impact" aria-hidden="true">✧</div>
+              <div class="orbit-hud"><span id="rocketRunTag" class="rocket-run-tag">CONNECTING</span><span class="orbit-wordmark">BIKA<span> / ORBIT</span></span></div>
+              <div class="orbit-readout">
+                <div class="orbit-countdown" aria-hidden="true"><div id="roundCountdown" class="countdown-bubble">—</div></div>
+                <div class="orbit-multiplier-label">CURRENT MULTIPLIER</div>
+                <div id="crashMultiplier" class="rocket-multiplier">—</div>
+                <div id="crashState" class="rocket-state" role="status">Connecting to live round…</div>
+              </div>
+              <div class="orbit-footer"><span id="rocketStageStatus">CONNECTING</span><span>FLIGHT PATH / ILLUSTRATION</span></div>
             </div>
-
             <div class="rocket-history-inline">
-              <div class="rocket-history-title"><div><p class="kicker">RECENT ROUNDS</p><h3>Recent Rounds</h3></div><button type="button" data-refresh-history="rocket">Refresh</button></div>
+              <div class="rocket-history-title"><h3>Recent rounds</h3><button type="button" id="rocketRefresh" aria-label="Refresh live round">↻</button></div>
               <div id="rocketHistory" class="history-list rocket-history-list"></div>
             </div>
-
             <div class="rocket-bet-zone">
-              <div class="rocket-bet-row">
-                <div class="bet-input rocket-bet-input"><span>BET AMOUNT</span><input aria-label="Bet amount" id="crashBet" type="number" inputmode="numeric" placeholder="50,000"></div>
-                <button id="crashStartBtn" class="rocket-bet-now primary-btn">BET NOW</button>
-                <button id="cashoutBtn" class="rocket-cashout" disabled><span>CASH OUT</span><b>NOW</b></button>
-              </div>
-              <div class="rocket-auto-row"><span>Cashout mode</span><b>Manual</b></div>
+              <div class="orbit-controls-head"><div><p class="kicker">FLIGHT CONTROLS</p><h3>Your bet</h3></div><span>Manual cashout</span></div>
+              <div class="bet-input rocket-bet-input"><label for="crashBet">BET AMOUNT</label><input aria-label="Bet amount" id="crashBet" type="number" inputmode="numeric" placeholder="Enter amount" disabled></div>
               <div class="quick-bets rocket-quick-bets"><button data-crash-bet="50">50</button><button data-crash-bet="100">100</button><button data-crash-bet="500">500</button><button data-crash-bet="1000">1K</button><button data-crash-bet="10000">10K</button></div>
+              <div class="rocket-bet-row"><button id="crashStartBtn" class="rocket-bet-now primary-btn" disabled>PLACE BET</button><button id="cashoutBtn" class="rocket-cashout" disabled>CASH OUT</button></div>
+              <div id="crashResult" role="status" aria-live="polite" class="result muted rocket-result">Waiting for round data…</div>
             </div>
-            <div id="crashResult" role="status" aria-live="polite" class="result muted rocket-result">Auto round လည်နေပါတယ်။ Bet time အတွင်းဝင်ပါ။</div>
-          </main>
-
+          </div>
           <aside class="rocket-side-card">
-            <div class="rocket-side-head"><div><p class="kicker">LIVE PLAYERS</p><h3>Live Players</h3></div><strong id="playerCount">0</strong></div>
+            <div class="rocket-side-head"><div><p class="kicker">ROUND ACTIVITY</p><h3>Live players</h3></div><strong id="playerCount">0</strong></div>
+            <div class="rocket-total-strip"><span>Total bet<b id="totalBet">—</b></span><span>Total paid<b id="totalPaid">—</b></span></div>
             <div class="rocket-player-cols"><span>Player</span><span>Bet</span><span>Cashout</span></div>
-            <div id="playersList" class="player-list rocket-player-list"></div>
-            <div class="rocket-total-strip"><span>Total Bet <b id="totalBet">0</b></span><span>Total Paid <b id="totalPaid">0</b></span></div>
+            <div id="playersList" class="player-list rocket-player-list"><div class="result muted">Waiting for round data…</div></div>
           </aside>
         </div>
-
-        
       </section>
 
       <section id="slot" class="panel game-panel">
@@ -266,6 +235,6 @@
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="/miniapp/assets/wallet-history.js?v=20261207-neon2"></script>
-  <script defer src="/miniapp/app.js?v=20261207-neon2"></script>
+  <script defer src="/miniapp/app.js?v=20261207-orbit1"></script>
 </body>
 </html>

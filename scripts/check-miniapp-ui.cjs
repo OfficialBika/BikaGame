@@ -38,7 +38,7 @@ async function main() {
       const context=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});
       const page=await context.newPage();
       const errors=[],unexpected=[];
-      let polls=0,activePolls=0,maxPolls=0,transfers=0;
+      let polls=0,activePolls=0,maxPolls=0,transfers=0,phase='betting';
       page.on('pageerror',error=>errors.push(error.stack||error.message));
       await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'synthetic-ui-fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'}},ready(){},expand(){},showPopup(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
       await page.route('**/api/mini/**',async route=>{
@@ -47,7 +47,7 @@ async function main() {
           polls++;activePolls++;maxPolls=Math.max(maxPolls,activePolls);
           // A slow fixture exposes overlapping requests, without contacting the real API.
           await new Promise(resolve=>setTimeout(resolve,100));
-          await route.fulfill({json:{ok:true,serverNowMs:Date.now(),onlineCount:1,balance:user.balance,history:[],round:{no:1,state:'betting',secondsLeft:12,betSeconds:15,multiplier:1,players:[],playerCount:0,me:{inRound:false}}}});
+          await route.fulfill({json:{ok:true,serverNowMs:Date.now(),onlineCount:1,balance:user.balance,history:[],round:{no:1,state:phase,secondsLeft:phase==='betting'?12:0,betSeconds:15,multiplier:phase==='running'?2.4:phase==='crashed'?3.17:1,crashPoint:phase==='crashed'?3.17:null,players:[],playerCount:0,me:{inRound:phase==='running',canCashout:phase==='running'}}}});
           activePolls--;return;
         }
         if(url==='/api/mini/wallet/transfer'){transfers++;const body=route.request().postDataJSON();assert.deepEqual(body,{walletId:'Bika8abcde',amount:50,note:'<b>Memo</b> & မြန်မာ'});await route.fulfill({json:{ok:true,senderBalance:123406,note:body.note,notificationSent:true}});return;}
@@ -68,6 +68,27 @@ async function main() {
       assert.equal(await page.locator('#home .widget,#home .game-tile,#home #gameLibrary').count(),0);
       assert(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),'home must fit the viewport');
       assert.equal(polls,0,'home should not poll rocket');
+      await page.evaluate(()=>window.openPanel('crash'));
+      await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('betting'));
+      assert(await page.locator('#crashStartBtn').isEnabled());
+      assert(await page.locator('#cashoutBtn').isDisabled());
+      await capture('rocket-betting','#crash.active');
+      phase='running';
+      await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('running'));
+      assert.equal(await page.locator('#crashMultiplier').textContent(),'x2.40');
+      assert(await page.locator('#crashStartBtn').isDisabled());
+      assert(await page.locator('#cashoutBtn').isEnabled());
+      assert(Number(await page.locator('#rocketArt').getAttribute('data-progress'))>0);
+      await capture('rocket-running','#crash.active');
+      phase='crashed';
+      await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('crashed'));
+      assert.equal(await page.locator('#crashMultiplier').textContent(),'x3.17');
+      assert(await page.locator('#cashoutBtn').isDisabled());
+      await capture('rocket-crashed','#crash.active');
+      phase='no_bets';
+      await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('no_bets'));
+      assert(await page.locator('#crashStartBtn').isDisabled());
+      phase='betting';
       for(const id of ['crash','slot','plinko','wheel','mines']){
         await page.evaluate(id=>window.openPanel(id),id);
         await capture(id,'#'+id+'.active');

@@ -290,87 +290,38 @@ function renderHistory(history = []) {
   if (rocket) rocket.innerHTML = items.length ? items.map((item) => makeItem(item)).join('') : '<span class="odd blue">waiting</span>';
 }
 
-function multiplierAt(round) {
-  if (!round || round.state !== 'running') return Number(round?.multiplier || 1);
-  const base = Number(round.multiplier || 1);
-  const receivedAt = Number(round.receivedAtMs || Date.now());
-  const elapsed = Math.max(0, (Date.now() - receivedAt) / 1000);
-  const speed = base < 1.6 ? 0.052 : base < 2.6 ? 0.08 : 0.12;
-  return base + Math.min(0.12, elapsed * speed);
-}
-
+// Multiplier display uses the last server-confirmed value, never a predicted payout.
+function multiplierAt(round) { return Number(round?.state === 'crashed' ? (round.crashPoint ?? round.multiplier ?? 1) : (round?.multiplier ?? 1)); }
 function rocketProgress(multiplier, phase) {
-  if (phase === 'betting') return 0;
-  const m = Math.max(1, Number(multiplier || 1));
-  const visualMax = Math.max(6, Number(config?.crash?.maxMultiplier || 6));
-  return Math.max(0, Math.min(0.96, Math.log(m) / Math.log(visualMax)));
+  if (phase === 'betting' || phase === 'connecting') return 0;
+  const max = Math.max(6, Number(config?.crash?.maxMultiplier || 6));
+  return Math.max(0, Math.min(1, Math.log(Math.max(1, Number(multiplier)||1)) / Math.log(max)));
 }
-
-async function ensureRocketVisual() {
-  if (rocketVisual) return rocketVisual;
-  if (rocketVisualReady) return rocketVisualReady;
-  rocketVisualReady = import('/miniapp/rocket-pixi-v1.js?v=20261206-ui1')
-    .then((mod) => mod.createBikaRocketScene($('rocketCanvas')))
-    .then((instance) => {
-      rocketVisual = instance;
-      return instance;
-    })
-    .catch((err) => {
-      rocketVisualReady = null;
-      console.warn('BIKA PixiJS rocket visual unavailable; using CSS scene.', err);
-      return null;
-    });
-  return rocketVisualReady;
+let orbitTarget=0,orbitPosition=0,orbitRoundKey='';
+function updateRocketVector(progress, phase='betting') {
+  const scene=$('rocketScene'),art=$('rocketArt'),path=$('rocketTrajectoryPath'),glow=$('rocketTrajectoryGlow');
+  if(!scene||!art||!path||!glow)return;
+  const u=Math.max(0,Math.min(1,Number(progress)||0));
+  // Path position is taken from the actual SVG path length, matching its drawn stroke.
+  const length=path.getTotalLength(),p=path.getPointAtLength(length*u),q=path.getPointAtLength(Math.min(length,length*u+.4));
+  const w=scene.clientWidth||320,h=scene.clientHeight||300;
+  const tilt=Math.atan2((q.y-p.y)*h,(q.x-p.x)*w)*180/Math.PI;
+  art.style.left=p.x+'%';art.style.top=p.y+'%';art.style.transform='translate(-50%,-50%) rotate('+ (u>=.999?-48:tilt) +'deg)';
+  art.dataset.progress=String(u);
+  path.style.strokeDashoffset=String(100-u*100);glow.style.strokeDashoffset=String(100-u*100);
+  const impact=scene.querySelector('.orbit-impact');if(impact){impact.style.left=p.x+'%';impact.style.top=p.y+'%';}
 }
-
-function updateRocketVector(progress, phase = 'betting') {
-  const scene = $('rocketScene');
-  const art = $('rocketArt');
-  if (!scene || !art) return;
-  const w = scene.clientWidth || 320;
-  const h = scene.clientHeight || 330;
-  const u = Math.max(0.02, Math.min(0.98, Number(progress) || 0.02));
-  const x0 = w * 0.075, y0 = h * 0.86;
-  const x1 = w * 0.86, y1 = h * 0.15;
-  const cx = w * 0.48, cy = h * 0.63;
-  const inv = 1 - u;
-  const x = inv * inv * x0 + 2 * inv * u * cx + u * u * x1;
-  const y = inv * inv * y0 + 2 * inv * u * cy + u * u * y1;
-  const scale = Math.max(.82, Math.min(1.18, w / 540));
-  const tilt = -38 - (u * 5);
-  const opacity = phase === 'crashed' ? 0.28 : 1;
-  art.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${tilt}deg) scale(${scale})`;
-  art.style.opacity = String(opacity);
-  art.style.setProperty('--rocket-motion-intensity', phase === 'running' ? '1' : '0.25');
-  art.style.setProperty('--rocket-progress', String(u));
-  art.dataset.progress = String(u);
-
-  const path = $('rocketTrajectoryPath');
-  const glow = $('rocketTrajectoryGlow');
-  if (path && glow) {
-    const visible = phase === 'betting' ? Math.max(0, u * 100) : Math.max(4, u * 100);
-    path.style.strokeDasharray = '100';
-    glow.style.strokeDasharray = '100';
-    path.style.strokeDashoffset = String(100 - visible);
-    glow.style.strokeDashoffset = String(100 - visible);
-    const endX = 6 + (88 - 6) * u;
-    const endY = 87 + (15 - 87) * u - 18 * u * (1 - u);
-    path.dataset.endX = String(endX);
-    path.dataset.endY = String(endY);
-  }
+function updateOrbitCountdown(round) {
+  if(round?.state!=='betting')return;
+  const elapsed=Math.max(0,Date.now()-round.receivedAtMs);
+  const initial=Number.isFinite(round.bettingEndsAtMs)&&Number.isFinite(round.serverNowMs)?round.bettingEndsAtMs-round.serverNowMs:Number(round.secondsLeft||0)*1000;
+  const remaining=Math.max(0,initial-elapsed);
+  const seconds=Math.ceil(remaining/1000);
+  setText('roundCountdown',seconds);
+  $('rocketScene')?.style.setProperty('--count-progress',String(Math.min(1,remaining/(Math.max(1,round.betSeconds||15)*1000))));
+  setText('crashState',seconds>0?'Launch in '+seconds+'s':'Awaiting server confirmation…');
+  if(seconds===0&&$('crashStartBtn'))$('crashStartBtn').disabled=true;
 }
-
-function syncRocketVisual(round, multiplierOverride = null) {
-  const multiplier = multiplierOverride == null
-    ? Number(round?.state === 'crashed' ? (round.crashPoint || round.multiplier || 1) : multiplierAt(round))
-    : Number(multiplierOverride);
-  const progress = rocketProgress(Math.max(1, multiplier), round?.state);
-  updateRocketVector(progress, round?.state || 'betting');
-  if (rocketVisual) {
-    try { rocketVisual.setFrame(progress, multiplier, round?.state || 'betting'); } catch (_) {}
-  }
-}
-
 function renderPlayers(round) {
   const list = $('playersList'); if (!list) return;
   const players = Array.isArray(round?.players) ? round.players : [];
@@ -388,16 +339,19 @@ function renderPlayers(round) {
 }
 
 function renderRocket(status) {
-  if (status.serverNowMs < liveRound?.serverNowMs) return;
+  if (Number(status.serverNowMs) < Number(liveRound?.serverNowMs)) return;
   document.dispatchEvent(new CustomEvent('bika:round', { detail: status }));
-  const prevAudioKey = liveRound ? `${liveRound.no || ''}:${liveRound.state || ''}` : '';
+  const prevAudioKey = liveRound ? `${liveRound.id || liveRound.no || ''}:${liveRound.state || ''}` : '';
   const round = status.round || status.lastRound;
-  if (!round) return;
+  if (!round) { setText('crashState','Waiting for next round…'); setText('phaseChip','WAITING'); if($('crashStartBtn'))$('crashStartBtn').disabled=true; if($('cashoutBtn'))$('cashoutBtn').disabled=true; if($('crashBet'))$('crashBet').disabled=true; return; }
+  const key=String(round.id||round.no||'');
+  if(key!==orbitRoundKey||round.state==='betting'){orbitPosition=0;orbitRoundKey=key;}
   liveRound = { ...round, serverNowMs: status.serverNowMs, receivedAtMs: Date.now() };
+  orbitTarget=rocketProgress(multiplierAt(liveRound),round.state);
   setText('onlineCountText', status.onlineCount ?? '—');
   setText('rocketOnlineCount', status.onlineCount ?? '—');
   setBalance(status.balance);
-  setText('roundTitle', `#${round.no || '—'} / 100`);
+  setText('roundTitle', `#${round.no || '—'}`);
   setText('phaseChip', String(round.state || 'idle').toUpperCase());
   setText('playerCount', fmt(round.playerCount || 0));
   setText('totalBet', `${fmt(round.totalBet || 0)} ${coin()}`);
@@ -407,48 +361,46 @@ function renderRocket(status) {
   const cashBtn = $('cashoutBtn');
   if (cashBtn) cashBtn.disabled = cashBtn.dataset.busy === 'true' || !(round.state === 'running' && round.me?.canCashout);
   const betBtn = $('crashStartBtn');
-  if (betBtn) betBtn.disabled = betBtn.dataset.busy === 'true' || round.state !== 'betting' || !!round.me?.inRound;
+  const canBet=round.state==='betting'&&!round.me?.inRound&&Number(round.secondsLeft)>0;
+  if (betBtn) betBtn.disabled = betBtn.dataset.busy === 'true' || !canBet;
+  if($('crashBet'))$('crashBet').disabled=!canBet;
+  document.querySelectorAll('[data-crash-bet]').forEach(b=>{const amt=Number(b.dataset.crashBet);b.disabled=!canBet||amt<config?.crash?.minBet||amt>config?.crash?.maxBet;});
 
-  const state = round.state;
-  setText('rocketStageStatus', state === 'running' ? 'LIVE ROUND • AUTO' : state === 'crashed' ? 'ROUND ENDED • NEXT' : 'BETTING OPEN • AUTO');
-  setText('rocketRunTag', state === 'running' ? '● ROCKET ASCENDING' : state === 'crashed' ? '✦ ROUND CRASHED' : '● WAITING FOR LAUNCH');
-  const nextAudioKey = `${round.no || ''}:${state || ''}`;
-  if (nextAudioKey && nextAudioKey !== prevAudioKey) {
-    if (state === 'betting') AudioFX.sfx('open');
-    if (state === 'running') AudioFX.sfx('rocketLaunch');
-    if (state === 'crashed') AudioFX.sfx('crash');
+  const state=round.state;
+  const ended=state==='crashed'||state==='no_bets';
+  setText('rocketStageStatus',state==='running'?'FLIGHT IN PROGRESS':ended?'ROUND COMPLETE':state==='betting'?'BETTING PHASE':'WAITING');
+  setText('rocketRunTag',state==='running'?'● IN FLIGHT':state==='crashed'?'✦ CRASHED':state==='no_bets'?'ROUND CLOSED':state==='betting'?'◉ PRE-LAUNCH':'CONNECTING');
+  const nextAudioKey=key+':'+state;
+  if(nextAudioKey!==prevAudioKey){if(state==='betting')AudioFX.sfx('open');if(state==='running')AudioFX.sfx('rocketLaunch');if(state==='crashed')AudioFX.sfx('crash');}
+  const scene=$('rocketScene');if(scene)scene.className='rocket-scene '+(['betting','running','crashed','no_bets'].includes(state)?state:'connecting');
+  const m=multiplierAt(liveRound);
+  setText('crashMultiplier','x'+m.toFixed(2));
+  if(state==='betting'){
+    updateOrbitCountdown(liveRound);
+    setText('crashResult',round.me?.inRound?'Bet confirmed · waiting for launch':'Waiting for launch');
+  }else if(state==='running'){
+    setText('roundCountdown','GO');
+    setText('crashState',round.me?.cashedOut?'Cashout confirmed':'Flight in progress');
+    if(round.me?.cashedOut)setText('crashResult','Cashout confirmed: '+fmt(round.me.payout)+' '+coin());
+    else if(round.me?.inRound)setText('crashResult','Bet active');
+    else setText('crashResult','No bet in this round');
+  }else if(ended){
+    setText('roundCountdown','—');
+    setText('crashState',state==='crashed'?'Flight ended · next round soon':'Round closed · next round soon');
+    if(round.me?.cashedOut)setText('crashResult','Cashout confirmed: '+fmt(round.me.payout)+' '+coin());
+    else if(state==='crashed')setText('crashResult','Crashed at x'+m.toFixed(2));
+    else setText('crashResult','Round closed');
   }
-  const scene = $('rocketScene');
-  if (scene) scene.className = `rocket-scene ${state || ''}${rocketVisual ? ' pixi-ready' : ''}`;
-  if (state === 'betting') {
-    const left = Math.max(0, Number(round.secondsLeft || 0));
-    setText('roundCountdown', left);
-    setText('crashMultiplier', 'x1.00');
-    setText('crashState', `Bet time — ${left}s`);
-    if (scene) scene.style.setProperty('--count-progress', Math.max(0, left / Math.max(1, round.betSeconds || 15)));
-  } else if (state === 'running') {
-    setText('roundCountdown', 'GO');
-    setText('crashState', round.me?.inRound ? (round.me.cashedOut ? `Cashed out: ${fmt(round.me.payout)} ${coin()}` : 'Rocket တက်နေပါတယ် — Cash Out timing!') : 'Rocket တက်နေပါတယ်');
-  } else if (state === 'crashed') {
-    setText('roundCountdown', '💥');
-    setText('crashMultiplier', `x${Number(round.crashPoint || round.multiplier || 1).toFixed(2)}`);
-    setText('crashState', 'CRASHED — next round coming');
-    setHTML('crashResult', `💥 Crashed at <b>x${Number(round.crashPoint || round.multiplier || 1).toFixed(2)}</b>`);
-  }
-  if (visualPanel('crash')) updateRocketFrame();
+  if(visualPanel('crash'))updateRocketFrame(true);
 }
 
-function updateRocketFrame() {
-  if (!liveRound) return;
-  const m = multiplierAt(liveRound);
-  if (liveRound.state === 'running') setText('crashMultiplier', `x${m.toFixed(2)}`);
-  const progress = rocketProgress(m, liveRound.state);
-  const scene = $('rocketScene');
-  if (scene) scene.style.setProperty('--rocket-progress', progress);
-  updateRocketVector(progress, liveRound.state);
-  if (rocketVisual) {
-    try { rocketVisual.setFrame(progress, m, liveRound.state); } catch (_) {}
-  }
+function updateRocketFrame(immediate=false) {
+  if(!liveRound)return;
+  const state=liveRound.state;
+  if(state==='betting'){updateOrbitCountdown(liveRound);orbitPosition=0;}
+  else if(state==='crashed'||state==='no_bets'||window.matchMedia('(prefers-reduced-motion: reduce)').matches){orbitPosition=orbitTarget;}
+  else {orbitPosition+=(orbitTarget-orbitPosition)*.16;if(Math.abs(orbitTarget-orbitPosition)<.001)orbitPosition=orbitTarget;}
+  updateRocketVector(orbitPosition,state);
 }
 
 let crashPollPending = false;
@@ -459,6 +411,8 @@ async function pollCrash() {
     renderRocket(await api('/api/mini/crash/status'));
     if (!sessionError) $('notTelegram')?.classList.add('hidden');
   } catch (err) {
+    if($('crashStartBtn'))$('crashStartBtn').disabled=true;
+    if($('cashoutBtn'))$('cashoutBtn').disabled=true;
     setText('crashState', err.message);
     if (!liveRound) {
       setText('notTelegram', sessionError || 'Game connection failed: ' + err.message);
@@ -485,17 +439,8 @@ function startRocketRaf() {
 }
 function syncVisualLifecycle() {
   if (initData && visualPanel('crash') && !sessionError) {
-    if (pollingEnabled && !pollTimer) { pollCrash(); pollTimer = setInterval(pollCrash, 850); }
+    if (pollingEnabled && !pollTimer) { if($('crashStartBtn'))$('crashStartBtn').disabled=true; if($('cashoutBtn'))$('cashoutBtn').disabled=true; pollCrash(); pollTimer = setInterval(pollCrash, 850); }
     startRocketRaf();
-    // SVG is the default on mobile/reduced-motion; enhanced rendering is lazy on desktop.
-    if (window.matchMedia('(min-width: 1200px) and (prefers-reduced-motion: no-preference)').matches) {
-      ensureRocketVisual().then(instance => {
-        if (!instance) return;
-        instance.setActive(visualPanel('crash') && !sessionError);
-        $('rocketScene')?.classList.add('pixi-ready');
-        if (visualPanel('crash') && liveRound) syncRocketVisual(liveRound);
-      }).catch(() => null);
-    }
   } else {
     stopPolling();
     stopRocketRaf();
@@ -838,6 +783,7 @@ async function spinDailyWheel() {
 function bindEvents() {
   document.querySelectorAll('[data-open]').forEach((btn) => btn.addEventListener('click', () => openPanel(btn.dataset.open)));
   document.querySelectorAll('[data-refresh-history]').forEach((btn) => btn.addEventListener('click', () => loadHistory(btn.dataset.refreshHistory).catch(() => null)));
+  $('rocketRefresh')?.addEventListener('click',pollCrash);
   $('crashStartBtn')?.addEventListener('click', placeCrashBet); $('cashoutBtn')?.addEventListener('click', cashoutCrash);
   $('spinBtn')?.addEventListener('click', spinSlot); $('plinkoBtn')?.addEventListener('click', dropPlinko); $('wheelBtn')?.addEventListener('click', spinWheel); $('wheelCenterBtn')?.addEventListener('click', spinWheel); $('dailyWheelBtn')?.addEventListener('click', spinDailyWheel); $('minesStartBtn')?.addEventListener('click', startMines); $('minesCashoutBtn')?.addEventListener('click', cashoutMines);
   document.querySelectorAll('[data-crash-bet]').forEach((b) => b.addEventListener('click', () => $('crashBet').value = b.dataset.crashBet));
