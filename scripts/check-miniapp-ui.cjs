@@ -74,9 +74,13 @@ async function main() {
       assert.match(await page.locator('#home').innerText(),/Bika Game Arena/i);
       assert.equal(await page.locator('#home .widget,#home .game-tile,#home #gameLibrary').count(),0);
       assert(await page.locator('.balance-plus').isVisible());
+      assert.equal(await page.locator('.balance-plus svg').count(),1);
+      assert.equal(await page.locator('.home-daily-icon svg').count(),1);
       assert.match(await page.locator('#home').innerText(),/Powered by Bika/);
       await page.locator('.home-daily').click();
       await page.locator('#dailyFree:enabled').waitFor();
+      assert.equal(await page.locator('.daily-neon-card .daily-disc span').count(),6);
+      assert.equal(await page.locator('#dailyDisc').getAttribute('data-segments'),'6');
       await capture('daily-bonus','#bikaNavPage.open');
       await page.locator('#dailyFree').click();
       await page.getByText(/15,000 Bal · Reward received/).waitFor();
