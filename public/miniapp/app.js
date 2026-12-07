@@ -1,7 +1,7 @@
 (() => {
   const tg = window.Telegram?.WebApp,
     initData = tg?.initData || '',
-    CORE = '/miniapp/app-core.js?v=20261206-neon1',
+    CORE = '/miniapp/app-core.js?v=20261207-neon2',
     esc = (v) =>
       String(v ?? '').replace(/[&<>\"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[m]),
     usr = () => tg?.initDataUnsafe?.user || {},
@@ -95,11 +95,13 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       'Transfer Balance',
       '<div class="bnp-kicker">BIKA PAY</div><h2 class="bnp-heading">Send Balance</h2><section class="bnp-card wallet-card"><div class="wallet-label">YOUR AVAILABLE BALANCE</div><div class="bnp-balance" id="transferBalance">Loading…</div><div class="transfer-balance-hint">Available to transfer from your wallet</div><label for="transferWallet" class="wallet-label transfer-recipient-label">RECIPIENT WALLET ID</label><input id="transferWallet" class="wallet-input" autocomplete="off" autocapitalize="characters" placeholder="Bika527286282bdkqx" value="' +
         esc(prefill) +
-        '"><div id="recipientPreview" class="recipient-preview"></div><label for="transferAmount" class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
+        '"><div id="recipientPreview" class="recipient-preview"></div><label for="transferAmount" class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><label for="transferNote" class="wallet-label transfer-note-label">NOTE (OPTIONAL)</label><textarea id="transferNote" class="wallet-input transfer-note-input" maxlength="200" rows="3" placeholder="Add a note for the recipient" aria-describedby="transferNoteHint"></textarea><div id="transferNoteHint" class="transfer-note-hint"><span>Visible to the recipient and in transfer history.</span><output id="transferNoteCount" for="transferNote">0 / 200</output></div><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
     );
     const wid = document.getElementById('transferWallet'),
       preview = document.getElementById('recipientPreview'),
       amount = document.getElementById('transferAmount'),
+      note = document.getElementById('transferNote'),
+      noteCount = document.getElementById('transferNoteCount'),
       status = document.getElementById('transferStatus'),
       balanceEl = document.getElementById('transferBalance');
     let target = null,
@@ -137,6 +139,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       }, 250);
     }
     wid.oninput = lookup;
+    note.oninput = () => { noteCount.textContent = `${note.value.length} / 200`; };
     document.getElementById('transferCancel').onclick = closePage;
     document.getElementById('transferConfirm').onclick = async () => {
       const value = wid.value.trim().toUpperCase(),
@@ -146,21 +149,25 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       if (!Number.isSafeInteger(amt) || amt <= 0) return (status.textContent = 'Transfer amount ထည့်ပါ။');
       if (currentBalance !== null && amt > currentBalance) return (status.textContent = 'Balance မလုံလောက်ပါ။');
       const btn = document.getElementById('transferConfirm');
+      const memo = note.value.trim();
+      if (memo.length > 200) return (status.textContent = 'Note must be 200 characters or fewer.');
       btn.disabled = true;
+      wid.disabled = amount.disabled = note.disabled = true;
       status.textContent = 'Processing transfer…';
       try {
-        const d = await api('/api/mini/wallet/transfer', { walletId: target.walletId, amount: amt });
+        const d = await api('/api/mini/wallet/transfer', { walletId: target.walletId, amount: amt, note: memo });
         currentBalance = Number(d.senderBalance ?? currentBalance - amt);
         setBalance(currentBalance);
         balanceEl.textContent = currentBalance.toLocaleString();
-        status.textContent = 'Transfer successful ✓';
-        toast(`${amt.toLocaleString()} balance ကို ပို့ပြီးပါပြီ။`);
+        status.textContent = d.notificationSent === false ? 'Transfer successful ✓ · Recipient DM unavailable.' : 'Transfer successful ✓';
+        toast(`${amt.toLocaleString()} balance ကို ပို့ပြီးပါပြီ။${d.notificationSent === false ? ' လက်ခံသူဆီ Bot အသိပေးစာ မပို့နိုင်ပါ။' : ''}`);
         setTimeout(() => {
           if (status.isConnected && document.getElementById('bikaNavPage')?.classList.contains('open')) wallet();
         }, 700);
       } catch (e) {
         status.textContent = e.message;
         btn.disabled = false;
+        wid.disabled = amount.disabled = note.disabled = false;
       }
     };
     if (prefill) lookup();
@@ -261,11 +268,20 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
         '</b></div><div class="profile-field"><span>PREMIUM</span><b>' +
         (x.is_premium ? 'YES' : 'NO') +
         '</b></div><div class="profile-field"><span>BALANCE</span><b>' +
-        esc(document.getElementById('balanceText')?.textContent || '—') +
+        esc(document.getElementById('stickyBalanceText')?.textContent || '—') +
         '</b></div></div>'
     );
   }
-  function games(query=''){const q=String(query||'').trim().toLowerCase();const all=[['crash','🚀 Rocket Crash','Live multiplayer rounds','game-card-crash'],['slot','🎰 Premium Slot','Lucky reels and jackpot','game-card-slot'],['plinko','🟡 Plinko','Drop and multiply','game-card-plinko'],['wheel','🎡 Lucky Wheel','Spin for daily rewards','game-card-wheel'],['mines','💣 Web Mines','Open gems and cash out safely','game-card-mines']];const visible=all.filter(x=>!q||x.slice(1,3).join(' ').toLowerCase().includes(q));openPage('Games','<div class="bnp-kicker">BIKA GAME LIBRARY</div><h2 class="bnp-heading">Choose a Game</h2><label class="games-search-label" for="gamesSearchInput">SEARCH GAMES</label><input id="gamesSearchInput" class="wallet-input games-search-input" type="search" placeholder="Find a game..." value="'+esc(query)+'" autocomplete="off"><div class="games-search-meta" id="gamesSearchMeta">'+visible.length+' games available</div><div class="games-page-grid" id="gamesSearchGrid">'+visible.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('')+'</div><div class="games-search-empty" id="gamesSearchEmpty" '+(visible.length?'hidden':'')+'>No games match your search.</div>');const content=document.getElementById('bnpContent'),input=document.getElementById('gamesSearchInput'),grid=document.getElementById('gamesSearchGrid'),meta=document.getElementById('gamesSearchMeta'),empty=document.getElementById('gamesSearchEmpty');if(input){input.oninput=()=>{const term=input.value.trim().toLowerCase();const matches=all.filter(x=>!term||x.slice(1,3).join(' ').toLowerCase().includes(term));grid.innerHTML=matches.map(x=>'<div class="games-page-card '+x[3]+'"><strong>'+x[1]+'</strong><span>'+x[2]+'</span><button data-game="'+x[0]+'">OPEN GAME</button></div>').join('');meta.textContent=matches.length+' games available';empty.hidden=matches.length>0;bindGameButtons()}}function bindGameButtons(){document.querySelectorAll('#bikaNavPage [data-game]').forEach(b=>b.onclick=()=>{let g=b.dataset.game;closePage();window.openPanel?.(g)})}bindGameButtons()}
+  function games(query='') {
+    const all=[['crash','Rocket Crash','Live multiplayer rounds'],['slot','Premium Slot','Lucky reels'],['plinko','Plinko','Drop game'],['wheel','Lucky Wheel','Daily rewards'],['mines','Web Mines','Gem discovery']];
+    const cards=items=>items.map(([id,title,desc])=>'<article class="games-page-card game-card-'+id+'"><div class="library-art '+id+'-art"><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#art-'+id+'"/></svg></div><strong>'+title+'</strong><span>'+desc+'</span><button data-game="'+id+'">OPEN GAME</button></article>').join('');
+    const matches=term=>all.filter(x=>x.slice(1).join(' ').toLowerCase().includes(term.trim().toLowerCase()));
+    const visible=matches(String(query||''));
+    openPage('Games','<div class="bnp-kicker">BIKA GAME LIBRARY</div><h2 class="bnp-heading">Choose a Game</h2><label class="games-search-label" for="gamesSearchInput">SEARCH GAMES</label><input id="gamesSearchInput" class="wallet-input games-search-input" type="search" placeholder="Find a game..." value="'+esc(query)+'" autocomplete="off"><div class="games-search-meta" id="gamesSearchMeta">'+visible.length+' games available</div><div class="games-page-grid" id="gamesSearchGrid">'+cards(visible)+'</div><div class="games-search-empty" id="gamesSearchEmpty" '+(visible.length?'hidden':'')+'>No games match your search.</div>');
+    const input=document.getElementById('gamesSearchInput'),grid=document.getElementById('gamesSearchGrid'),meta=document.getElementById('gamesSearchMeta'),empty=document.getElementById('gamesSearchEmpty');
+    input.oninput=()=>{const items=matches(input.value);grid.innerHTML=cards(items);meta.textContent=items.length+' games available';empty.hidden=items.length>0;};
+    grid.onclick=event=>{const b=event.target.closest('[data-game]');if(b){closePage();window.openPanel?.(b.dataset.game);}};
+  }
   function top() {
     let x = usr(),
       a = document.getElementById('avatarText'),
@@ -320,166 +336,6 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     document.addEventListener('pointerdown', update, { once: true });
     update();
   }
-  function renderHomeLive(status) {
-    const round = status && (status.round || status.lastRound);
-    if (status && status.onlineCount != null) setText('homeOnlineCount', fmt(status.onlineCount));
-    if (!round) {
-      setText('homeRoundState', 'NO LIVE ROUND');
-      setText('homeRoundNo', '—');
-      setHTML('homeLivePlayers', '<div><span>No active round</span><strong>—</strong><em>WAIT</em></div>');
-      setHTML('homeLiveAvatars', '<i>—</i><i>—</i><i>—</i><b>No live players</b>');
-      setText('homeRocketPlayers', 'No active round');
-      return;
-    }
-    setText('homeRoundState', String(round.state || 'idle').toUpperCase());
-    setText('homeRoundNo', round.no ? '#' + round.no : '—');
-    const players = Array.isArray(round.players) ? round.players : [];
-    setHTML(
-      'homeLivePlayers',
-      players.length
-        ? players
-            .slice(0, 4)
-            .map(function (p) {
-              const value = p.cashedOut ? '+' + fmt(p.payout || 0) : fmt(p.bet || 0);
-              return (
-                '<div><span>' +
-                esc(p.name || 'Player') +
-                '</span><strong>' +
-                value +
-                ' ' +
-                esc(coin()) +
-                '</strong><em>' +
-                (p.cashedOut ? 'PAID' : 'BET') +
-                '</em></div>'
-              );
-            })
-            .join('')
-        : '<div><span>No players yet</span><strong>—</strong><em>LIVE</em></div>'
-    );
-    setHTML(
-      'homeLiveAvatars',
-      players
-        .slice(0, 4)
-        .map(function (p) {
-          return (
-            '<i>' +
-            esc(
-              String(p.name || 'P')
-                .slice(0, 1)
-                .toUpperCase()
-            ) +
-            '</i>'
-          );
-        })
-        .join('') +
-        '<b>' +
-        fmt(status.onlineCount || players.length) +
-        ' online</b>'
-    );
-    setText('homeRocketPlayers', fmt(round.playerCount || players.length) + ' live players');
-  }
-  async function refreshHomeDashboard() {
-    if (!initData || sessionError || !config) return;
-    const results = await Promise.allSettled([
-      api('/api/mini/me'),
-      api('/api/mini/history', { game: 'all', limit: 8 }),
-      api('/api/mini/wheel/daily-status')
-    ]);
-    const me = results[0],
-      hist = results[1],
-      daily = results[2];
-    if (me.status === 'fulfilled') {
-      const u = me.value.user || {};
-      if (u.language) window.bikaSetLocale(u.language);
-      if (u.balance != null) {
-        setBalance(u.balance);
-        setText('balanceText', fmt(u.balance) + ' ' + coin());
-      }
-      setText('playerTier', u.isVip ? 'VIP MEMBER' : 'PLAYER');
-    }
-    if (hist.status === 'fulfilled') {
-      const items = Array.isArray(hist.value.items) ? hist.value.items : [];
-      setHTML(
-        'homeRecentResults',
-        items
-          .slice(0, 5)
-          .map(function (x, i) {
-            const net = Number(x.net || 0);
-            return (
-              '<div><b>' +
-              (i + 1) +
-              '</b><i>' +
-              (net > 0 ? '✓' : net < 0 ? '−' : '•') +
-              '</i><span>' +
-              esc(x.label || x.outcome || x.game || 'Game') +
-              '</span><strong>' +
-              (net >= 0 ? '+' : '') +
-              fmt(net) +
-              ' ' +
-              esc(coin()) +
-              '</strong></div>'
-            );
-          })
-          .join('') || '<div><b>—</b><i>◷</i><span>No game history yet</span><strong>—</strong></div>'
-      );
-      setHTML(
-        'homeActivityList',
-        items
-          .slice(0, 3)
-          .map(function (x) {
-            const net = Number(x.net || 0);
-            const icon =
-              x.game === 'crash'
-                ? '🚀'
-                : x.game === 'slot'
-                  ? '🎰'
-                  : x.game === 'wheel'
-                    ? '🎡'
-                    : x.game === 'blackjack'
-                      ? '🃏'
-                      : x.game === 'shan'
-                        ? '🎴'
-                        : '✦';
-            return (
-              '<div class="activity-row"><i>' +
-              icon +
-              '</i><span><b>' +
-              esc(x.label || x.outcome || x.game || 'Game') +
-              '</b><small>' +
-              esc(x.title || x.game || 'Game') +
-              '</small></span><strong>' +
-              (net >= 0 ? '+' : '') +
-              fmt(net) +
-              ' ' +
-              esc(coin()) +
-              '</strong><em>' +
-              esc(x.roundNo ? '#' + x.roundNo : '—') +
-              '</em></div>'
-            );
-          })
-          .join('') ||
-          '<div class="activity-row"><i>◷</i><span><b>No history yet</b><small>Your recent games will appear here.</small></span><strong>—</strong><em>—</em></div>'
-      );
-    }
-    if (daily.status === 'fulfilled') {
-      const d = daily.value || {};
-      setText('homeDailyStatus', d.available ? 'AVAILABLE' : 'CLAIMED');
-      setText('sidebarDailyStatus', d.available ? 'AVAILABLE' : 'CLAIMED');
-      setText('homeDailyReward', fmt(d.baseReward || 0) + ' ' + coin());
-      setText('homeDailyDate', d.dateKey || '—');
-      setText(
-        'homeDailyInfo',
-        d.available
-          ? 'Free daily spin is available.'
-          : d.last && d.last.label
-            ? 'Claimed: ' + d.last.label
-            : 'Free spin already claimed today.'
-      );
-      setText('homeWheelStatus', d.available ? 'Free spin available' : 'Claimed today');
-      const btn = document.getElementById('homeDailyBtn');
-      if (btn) btn.textContent = d.available ? 'OPEN FREE SPIN' : 'VIEW WHEEL';
-    }
-  }
   function settings(){openPage(miniTranslate('Settings'),'<div class="bnp-kicker">BIKA PREFERENCES</div><h2 class="bnp-heading">Language</h2><section class="bnp-card wallet-card"><label class="wallet-label" for="miniLanguage">DISPLAY LANGUAGE</label><select id="miniLanguage" class="wallet-input"><option value="my">🇲🇲 မြန်မာ</option><option value="en">🇬🇧 English</option><option value="cn">🇨🇳 中文</option><option value="jp">🇯🇵 日本語</option><option value="kr">🇰🇷 한국어</option><option value="fr">🇫🇷 Français</option><option value="ru">🇷🇺 Русский</option><option value="hi">🇮🇳 हिन्दी</option><option value="ar">🇸🇦 العربية</option></select><div id="miniLanguageStatus" class="wallet-status"></div></section>');const select=document.getElementById('miniLanguage'),status=document.getElementById('miniLanguageStatus');select.value=currentLocale;select.onchange=async()=>{select.disabled=true;status.textContent='Saving…';try{await api('/api/mini/language',{language:select.value});currentLocale=select.value;window.bikaSetLocale(currentLocale);status.textContent=miniTranslate('Language saved',currentLocale);toast(status.textContent)}catch(e){status.textContent=e.message}finally{select.disabled=false}}}
 
   function boot() {
@@ -511,18 +367,8 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     search?.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); games(search.value); } });
     search?.addEventListener('search', () => { if (!search.value.trim()) { closePage(); window.openPanel?.('home'); } });
     top();
-    if (!initData) {
-      setText('homeRoundState', 'Open in Telegram');
-      setText('homeDailyInfo', 'Sign in to check your daily spin.');
-      setText('homeLivePlayers', 'Sign in to see the current round.');
-      setText('homeRecentResults', 'Sign in to see your results.');
-      setText('homeActivityList', 'Sign in to see your activity.');
-    }
     music().catch(() => {});
     if (initData) {
-      document.addEventListener('bika:home', refreshHomeDashboard);
-      document.addEventListener('bika:round', (event) => renderHomeLive(event.detail));
-      appReady.then(refreshHomeDashboard).catch(() => {});
       const start = getStartParam();
       if (start.startsWith('pay_')) transfer(start.slice(4));
       else if (start === 'pay') transfer();

@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#080a17">
   <meta name="description" content="BIKA Game Arena — premium Telegram gaming experience.">
   <title>BIKA Game Arena</title>
-  <link rel="stylesheet" href="/miniapp/neon.css?v=20261206-n1">
+  <link rel="stylesheet" href="/miniapp/neon.css?v=20261207-n2">
 </head>
-<body class="bika-neon">
+<body class="bika-neon" data-bika-game="home">
   <div id="bikaSplash" class="splash" role="status" aria-label="Loading BIKA Game Arena">
     <div class="splash-grid"></div><div class="splash-glow"></div>
     <div class="splash-core"><div class="splash-logo">BIKA</div><div>GAME ARENA</div><span>INITIALIZING</span></div>
@@ -57,55 +57,23 @@
       <div class="notice hidden" id="notTelegram">Telegram Mini App ထဲကနေဖွင့်မှ login verify အလုပ်လုပ်ပါမယ်။</div>
 
       <section id="home" class="panel active home-panel">
-        <div class="home-grid">
-          <div class="hero-card">
-            <div class="hero-copy">
-              <p class="kicker">● BIKA / NEON EDITION</p>
-              <h1>Enter the <span>arena.</span></h1>
-              <p>Five games. One connected account. Live rounds and your activity in one place.</p>
-              <div class="hero-actions"><button class="primary-cta" data-open="crash">PLAY NOW <b>→</b></button><button class="ghost-cta" data-nav="games">Explore Games</button></div>
-              <div class="hero-tags"><span>✦ Live Rounds</span><span>✦ BIKA Wallet</span><span>● Telegram Mini App</span></div>
-            </div>
-            <div class="hero-orb">
-              <div class="orb-ring ring-a"></div><div class="orb-ring ring-b"></div><svg viewBox="0 0 160 120" class="hero-rocket" aria-hidden="true"><use href="#art-crash"/></svg><span class="orb-index">01 / 05</span>
-            </div>
+        <div class="neon-landing">
+          <div class="landing-art" aria-hidden="true">
+            <svg viewBox="0 0 320 250" class="landing-emblem">
+              <defs>
+                <linearGradient id="landingInk" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e1ffff"/><stop offset=".36" stop-color="#44fff2"/><stop offset=".73" stop-color="#af82ff"/><stop offset="1" stop-color="#ff69d9"/></linearGradient>
+                <radialGradient id="landingAura"><stop stop-color="#6d50ff" stop-opacity=".6"/><stop offset="1" stop-color="#6d50ff" stop-opacity="0"/></radialGradient>
+              </defs>
+              <ellipse cx="160" cy="124" rx="145" ry="115" fill="url(#landingAura)"/>
+              <g fill="none" stroke-width="1.2"><ellipse cx="160" cy="124" rx="142" ry="55" transform="rotate(-27 160 124)" stroke="#47f7fd" opacity=".55"/><ellipse cx="160" cy="124" rx="131" ry="58" transform="rotate(29 160 124)" stroke="#f07cff" opacity=".65"/><circle cx="160" cy="124" r="94" stroke="#8b6cff" stroke-dasharray="4 12" opacity=".7"/></g>
+              <path d="M160 33L239 79V168L160 214L81 168V79Z" fill="#131333" stroke="url(#landingInk)" stroke-width="2.8"/>
+              <path d="M160 45L228 85V162L160 202L92 162V85Z" fill="none" stroke="#7368d0" stroke-width="1.3"/>
+              <path d="M126 76H166Q195 76 195 100Q195 115 182 122Q203 130 203 149Q203 174 173 174H126Z M149 96V114H165Q173 114 173 105Q173 96 165 96Z M149 133V154H170Q180 154 180 143Q180 133 170 133Z" fill="url(#landingInk)" fill-rule="evenodd"/>
+              <g fill="#d9ffff"><circle cx="35" cy="62" r="2.5"/><circle cx="283" cy="185" r="3"/><circle cx="255" cy="32" r="2"/><path d="M52 178v14m-7-7h14M269 70v14m-7-7h14" stroke="#dcffff" stroke-width="1.5"/></g>
+            </svg>
           </div>
-
-          <section class="games-section">
-            <div class="section-head"><div><span class="section-icon">🔥</span><div><p class="kicker">BIKA LIBRARY</p><h2>Popular Games</h2></div></div><button data-nav="games">View All Games →</button></div>
-            <div class="game-carousel" id="gameLibrary">
-              <button class="game-tile rocket-card" data-open="crash"><div class="game-art rocket-art"><span class="tile-badge live">● LIVE</span><div class="art-emoji"><svg class="tile-vector" viewBox="0 0 160 120" aria-hidden="true"><use href="#art-crash"/></svg><span class="art-caption">MULTIPLIER ARENA</span></div></div><h3>Rocket Crash</h3><small id="homeRocketPlayers">Live players —</small><strong>PLAY NOW</strong></button>
-              <button class="game-tile slot-home-card" data-open="slot"><div class="game-art slot-art"><span class="tile-badge hot">HOT</span><div class="art-emoji"><svg class="tile-vector" viewBox="0 0 160 120" aria-hidden="true"><use href="#art-slot"/></svg><span class="art-caption">LUCKY REELS</span></div></div><h3>Premium Slot</h3><small>Open game to play</small><strong>PLAY NOW</strong></button>
-              <button class="game-tile plinko-home-card" data-open="plinko"><div class="game-art plinko-art"><span class="tile-badge new">NEW</span><div class="art-emoji"><svg class="tile-vector" viewBox="0 0 160 120" aria-hidden="true"><use href="#art-plinko"/></svg><span class="art-caption">DROP & MULTIPLY</span></div></div><h3>Plinko</h3><small>Drop & multiply</small><strong>PLAY NOW</strong></button>
-              <button class="game-tile wheel-home-card" data-open="wheel"><div class="game-art wheel-art"><span class="tile-badge daily">DAILY</span><div class="art-emoji"><svg class="tile-vector" viewBox="0 0 160 120" aria-hidden="true"><use href="#art-wheel"/></svg><span class="art-caption">DAILY REWARDS</span></div></div><h3>Lucky Wheel</h3><small id="homeWheelStatus">Daily status —</small><strong>PLAY NOW</strong></button>
-              <button class="game-tile mines-home-card" data-open="mines"><div class="game-art mines-art"><span class="tile-badge new">NEW</span><div class="art-emoji"><svg class="tile-vector" viewBox="0 0 160 120" aria-hidden="true"><use href="#art-mines"/></svg><span class="art-caption">RISK & REWARD</span></div></div><h3>Mines</h3><small>Risk & reward</small><strong>PLAY NOW</strong></button>
-            </div>
-          </section>
-
-          <aside class="side-stack">
-            <div class="widget live-widget">
-              <div class="widget-head"><div><p class="kicker">LIVE STATUS</p><h3 id="homeRoundState">Loading…</h3></div><span class="live-dot"></span></div>
-              <div class="mini-avatars" id="homeLiveAvatars"><i>—</i><i>—</i><i>—</i><b id="homeOnlineCount">—</b></div>
-              <div class="win-list" id="homeLivePlayers"><div><span>Loading live round…</span><strong>—</strong><em id="homeRoundNo">—</em></div></div>
-            </div>
-            <div class="widget event-widget">
-              <div class="event-art"><div><p class="kicker">DAILY REWARD</p><h3>FREE SPIN</h3><small id="homeDailyInfo">Checking availability…</small></div><div class="trophy">🎁</div></div>
-              <div class="timer-row"><span class="daily-status-cell"><b id="homeDailyStatus">—</b><small>Status</small></span><span class="daily-status-cell"><b id="homeDailyReward">—</b><small>Base reward</small></span><span class="daily-status-cell"><b id="homeDailyDate">—</b><small>Date</small></span><button id="homeDailyBtn" data-open="wheel">OPEN WHEEL</button></div>
-            </div>
-          </aside>
-
-          <aside class="widget ranking-widget">
-            <div class="widget-head"><div><p class="kicker">YOUR ACTIVITY</p><h3>Recent Results</h3></div><button data-nav="history" aria-label="Open activity history">VIEW ALL</button></div>
-            <div class="rank-tabs"><span class="active">Recent</span><span>Games</span><span>—</span></div>
-            <div class="rank-list" id="homeRecentResults">
-              <div><b>—</b><i>◷</i><span>Loading history…</span><strong>—</strong></div>
-            </div>
-          </aside>
-
-          <section class="lower-grid">
-            <div class="widget activity-widget"><div class="section-head compact"><div><p class="kicker">ACCOUNT</p><h3>Recent Activity</h3></div><span class="status-chip">SYNCED</span></div><div id="homeActivityList"><div class="activity-row"><i>◷</i><span><b>Loading…</b><small>Recent game activity</small></span><strong>—</strong><em>—</em></div></div></div>
-            <div class="widget wallet-widget"><div class="section-head compact"><div><p class="kicker">MY WALLET</p><h3>Quick Access</h3></div><button class="mini-action" data-nav="wallet">Open Wallet</button></div><div class="balance-row"><span>Available Balance</span><strong id="balanceText">—</strong></div><div class="wallet-actions"><button data-nav="wallet">Wallet</button><button data-nav="transfer">Transfer</button><button data-nav="history">History</button></div></div>
-          </section>        </div>
+          <div class="landing-copy"><p class="landing-kicker">BIKA / NEON EDITION</p><h1>Welcome to <span>BIKA.</span></h1><p class="landing-description">Your next-generation Telegram experience.</p><div class="landing-divider" aria-hidden="true"></div><small>BIKA GAME ARENA · PREMIUM INTERFACE</small></div>
+        </div>
       </section>
 
       <section id="crash" class="panel game-panel">
@@ -297,7 +265,7 @@
   </main>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="/miniapp/assets/wallet-history.js?v=20261206-neon1"></script>
-  <script defer src="/miniapp/app.js?v=20261206-neon1"></script>
+  <script defer src="/miniapp/assets/wallet-history.js?v=20261207-neon2"></script>
+  <script defer src="/miniapp/app.js?v=20261207-neon2"></script>
 </body>
 </html>

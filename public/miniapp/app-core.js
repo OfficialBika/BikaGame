@@ -227,6 +227,7 @@ async function loadMe() {
   const data = await api('/api/mini/me');
   if (data.user?.language) window.bikaSetLocale?.(data.user.language);
   setPlayer(data.user || {});
+  setText('playerTier', data.user?.isVip ? 'VIP MEMBER' : 'PLAYER');
   setBalance(data.user?.balance);
 }
 
@@ -452,7 +453,7 @@ function updateRocketFrame() {
 
 let crashPollPending = false;
 async function pollCrash() {
-  if (crashPollPending || sessionError || document.hidden) return;
+  if (crashPollPending || sessionError || !visualPanel('crash')) return;
   crashPollPending = true;
   try {
     renderRocket(await api('/api/mini/crash/status'));
@@ -484,6 +485,7 @@ function startRocketRaf() {
 }
 function syncVisualLifecycle() {
   if (initData && visualPanel('crash') && !sessionError) {
+    if (pollingEnabled && !pollTimer) { pollCrash(); pollTimer = setInterval(pollCrash, 850); }
     startRocketRaf();
     // SVG is the default on mobile/reduced-motion; enhanced rendering is lazy on desktop.
     if (window.matchMedia('(min-width: 1200px) and (prefers-reduced-motion: no-preference)').matches) {
@@ -495,6 +497,7 @@ function syncVisualLifecycle() {
       }).catch(() => null);
     }
   } else {
+    stopPolling();
     stopRocketRaf();
     rocketVisual?.setActive(false);
   }
@@ -508,8 +511,6 @@ function startPolling() {
   pollingEnabled = true;
   stopPolling();
   if (document.hidden || sessionError) return;
-  pollCrash();
-  pollTimer = setInterval(pollCrash, 850);
   syncVisualLifecycle();
 }
 document.addEventListener('bika:page', syncVisualLifecycle);

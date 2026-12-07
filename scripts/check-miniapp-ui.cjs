@@ -20,7 +20,8 @@ const mock = {
   '/api/mini/me':{ok:true,user},
   '/api/mini/background-music':{ok:true,enabled:false},
   '/api/mini/history':{ok:true,items:[]},
-  '/api/mini/wallet/transfers':{ok:true,items:[]},
+  '/api/mini/wallet/transfers':{ok:true,items:[{direction:'sent',amount:50,otherUserId:'8',note:'<b>Memo</b> & မြန်မာ',createdAt:'2026-12-06T00:00:00Z'}]},
+  '/api/mini/wallet/lookup':{ok:true,wallet:{walletId:'Bika8abcde',firstName:'Recipient'}},
   '/api/mini/wallet':{ok:true,wallet:{balance:user.balance,walletId:'BIKA-FIXTURE',maskedWalletId:'••••TURE'}},
   '/api/mini/mines/status':{ok:true,game:null,balance:user.balance},
   '/api/mini/wheel/daily-status':{ok:true,available:true,baseReward:10,dateKey:'2026-12-06'},
@@ -37,9 +38,9 @@ async function main() {
       const context=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});
       const page=await context.newPage();
       const errors=[],unexpected=[];
-      let polls=0,activePolls=0,maxPolls=0;
+      let polls=0,activePolls=0,maxPolls=0,transfers=0;
       page.on('pageerror',error=>errors.push(error.stack||error.message));
-      await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'synthetic-ui-fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'}},ready(){},expand(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
+      await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'synthetic-ui-fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'}},ready(){},expand(){},showPopup(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
       await page.route('**/api/mini/**',async route=>{
         const url=new URL(route.request().url()).pathname;
         if(url==='/api/mini/crash/status'){
@@ -49,6 +50,7 @@ async function main() {
           await route.fulfill({json:{ok:true,serverNowMs:Date.now(),onlineCount:1,balance:user.balance,history:[],round:{no:1,state:'betting',secondsLeft:12,betSeconds:15,multiplier:1,players:[],playerCount:0,me:{inRound:false}}}});
           activePolls--;return;
         }
+        if(url==='/api/mini/wallet/transfer'){transfers++;const body=route.request().postDataJSON();assert.deepEqual(body,{walletId:'Bika8abcde',amount:50,note:'<b>Memo</b> & မြန်မာ'});await route.fulfill({json:{ok:true,senderBalance:123406,note:body.note,notificationSent:true}});return;}
         if(!Object.hasOwn(mock,url)){unexpected.push(url);await route.fulfill({status:400,json:{ok:false,error:'Unexpected fixture route'}});return;}
         await route.fulfill({json:mock[url]});
       });
@@ -62,6 +64,10 @@ async function main() {
       await page.locator('#bikaSplash').waitFor({state:'hidden'});
       await page.waitForFunction(()=>document.querySelector('#stickyBalanceText')?.textContent.includes('123,456'));
       await capture('home','#home.active');
+      assert.equal(await page.locator('#home .neon-landing').count(),1);
+      assert.equal(await page.locator('#home .widget,#home .game-tile,#home #gameLibrary').count(),0);
+      assert(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),'home must fit the viewport');
+      assert.equal(polls,0,'home should not poll rocket');
       for(const id of ['crash','slot','plinko','wheel','mines']){
         await page.evaluate(id=>window.openPanel(id),id);
         await capture(id,'#'+id+'.active');
@@ -74,6 +80,7 @@ async function main() {
         await page.locator('[data-nav="'+tab+'"]:visible').first().click();
         await capture(tab,'#bikaNavPage.open');
         if(tab==='games'){
+          assert.equal(await page.locator('#gamesSearchGrid [data-game]').count(),5);
           await page.locator('#gamesSearchInput').fill('plinko');
           assert.equal(await page.locator('#gamesSearchGrid [data-game]').count(),1);
         }
@@ -81,6 +88,20 @@ async function main() {
           await page.locator('#walletTransfer').click();
           await capture('transfer','#bikaNavPage.open');
           assert(await page.locator('#transferAmount').isVisible());
+          await page.locator('#transferWallet').fill('Bika8abcde');
+          await page.locator('#recipientPreview').getByText('Recipient',{exact:true}).waitFor();
+          await page.locator('#transferAmount').fill('50');
+          await page.locator('#transferNote').fill('<b>Memo</b> & မြန်မာ');
+          assert.equal(await page.locator('#transferNote').getAttribute('maxlength'),'200');
+          assert.match(await page.locator('#transferNoteCount').textContent(),/\/ 200/);
+          await page.locator('#transferConfirm').click();
+          await page.getByText('Transfer successful ✓',{exact:true}).waitFor();
+          assert.equal(transfers,1);
+          await page.locator('#walletTransferHistory').waitFor({state:'visible'});
+          await page.locator('#walletTransferHistory').click();
+          await page.locator('.transfer-memo span').waitFor();
+          assert.equal(await page.locator('.transfer-memo span').textContent(),'<b>Memo</b> & မြန်မာ');
+          assert.equal(await page.locator('.transfer-memo span b').count(),0);
         }
         await page.locator('#bnpBack').click();
         await page.locator('#bikaNavPage').waitFor({state:'hidden'});
@@ -95,7 +116,7 @@ async function main() {
         await page.evaluate(id=>window.openPanel(id),id);
         await capture('v2-'+id,'#'+id+'.active');
       }
-      assert.equal(await page.locator('#gameLibrary .game-tile').count(),5);
+      assert.equal(await page.locator('#home .game-tile,#home .widget').count(),0);
       assert.equal(await page.locator('link[rel="stylesheet"]').count(),1);
       assert.deepEqual(errors,[],'uncaught browser errors at width '+width);
       assert.deepEqual(unexpected,[],'unmocked API calls at width '+width);
