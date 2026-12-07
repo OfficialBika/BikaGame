@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#080a17">
   <meta name="description" content="BIKA Game Arena — premium Telegram gaming experience.">
   <title>BIKA Game Arena</title>
-  <link rel="stylesheet" href="/miniapp/neon.css?v=20261207-aurora5">
+  <link rel="stylesheet" href="/miniapp/neon.css?v=20261207-gift6">
 </head>
 <body class="bika-neon" data-bika-game="home">
   <div id="bikaSplash" class="splash" role="status" aria-label="Loading BIKA Game Arena">
@@ -74,7 +74,31 @@
           </div>
           <div class="landing-copy"><p class="landing-kicker">BIKA GAME ARENA</p><h1>Welcome to <span>Bika Game Arena</span></h1><p class="landing-description">Your next-generation Telegram experience.</p><div class="landing-divider" aria-hidden="true"></div><small>Powered by Bika</small></div>
         </div>
-        <button class="home-daily" data-nav="daily"><span class="home-daily-icon" aria-hidden="true"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="32" fill="#211837" stroke="#ffe2a0" stroke-width="2"/><circle cx="36" cy="36" r="26" fill="none" stroke="#a88cfd" stroke-dasharray="2 5"/><path d="M36 36L36 12A24 24 0 0 1 60 36Z" fill="#74eee9"/><path d="M36 36L60 36A24 24 0 0 1 36 60Z" fill="#b883ff"/><path d="M36 36L36 60A24 24 0 0 1 12 36Z" fill="#ff9cdd"/><path d="M36 36L12 36A24 24 0 0 1 36 12Z" fill="#ffda85"/><circle cx="36" cy="36" r="9" fill="#201733" stroke="#fff1ba"/><path d="M29 2h14l-7 15z" fill="#fff2ba"/></svg></span><span class="home-daily-copy"><small class="daily-eyebrow">BIKA REWARDS</small><strong>Daily Bonus</strong><small>1 Free Spin · 3 Ad Rewards</small></span><span class="daily-chevron" aria-hidden="true">›</span><span class="daily-card-range">5K – 100K <small>BAL / REWARD</small></span></button>
+        <button class="home-daily" data-nav="daily">
+          <span class="home-daily-icon" aria-hidden="true">
+            <svg class="giftbox-icon" viewBox="0 0 80 80" fill="none">
+              <defs>
+                <linearGradient id="dailyGiftBody" x1="18" y1="26" x2="62" y2="65" gradientUnits="userSpaceOnUse"><stop stop-color="#443477"/><stop offset=".48" stop-color="#7650b6"/><stop offset="1" stop-color="#30234f"/></linearGradient>
+                <linearGradient id="dailyGiftEdge" x1="17" y1="20" x2="64" y2="65" gradientUnits="userSpaceOnUse"><stop stop-color="#b4fff4"/><stop offset=".48" stop-color="#9e9bff"/><stop offset="1" stop-color="#ff9fdf"/></linearGradient>
+                <linearGradient id="dailyGiftLid" x1="16" y1="27" x2="65" y2="40" gradientUnits="userSpaceOnUse"><stop stop-color="#a4fff0"/><stop offset=".52" stop-color="#a18fff"/><stop offset="1" stop-color="#f6a9f2"/></linearGradient>
+                <linearGradient id="dailyGiftRibbon" x1="34" y1="22" x2="48" y2="66" gradientUnits="userSpaceOnUse"><stop stop-color="#fff4cb"/><stop offset=".55" stop-color="#ffce80"/><stop offset="1" stop-color="#ed9d77"/></linearGradient>
+                <radialGradient id="dailyGiftAura"><stop stop-color="#a27dfb" stop-opacity=".48"/><stop offset="1" stop-color="#a27dfb" stop-opacity="0"/></radialGradient>
+              </defs>
+              <circle cx="40" cy="41" r="38" fill="url(#dailyGiftAura)"/>
+              <path d="M39 28C32 28 18 22 24 14C30 7 40 20 40 28M41 28C48 28 62 22 56 14C50 7 40 20 40 28" fill="#664d99" stroke="url(#dailyGiftRibbon)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="18" y="36" width="44" height="31" rx="6" fill="url(#dailyGiftBody)" stroke="url(#dailyGiftEdge)" stroke-width="2"/>
+              <path d="M22 59H58" stroke="#cbb5ff" stroke-opacity=".3"/>
+              <rect x="14" y="27" width="52" height="14" rx="5" fill="url(#dailyGiftLid)" stroke="#ddfffa" stroke-width="1.2"/>
+              <rect x="35" y="27" width="10" height="40" rx="2" fill="url(#dailyGiftRibbon)"/>
+              <path d="M37 30V64" stroke="#fff5d5" stroke-opacity=".75" stroke-linecap="round"/>
+              <path d="M10 15v10M5 20h10M69 43v10M64 48h10" stroke="#affff0" stroke-width="1.7" stroke-linecap="round"/>
+              <path d="M66 7v8M62 11h8M12 59v8M8 63h8" stroke="#ffe1a0" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="68" cy="29" r="1.5" fill="#ffb6f0"/><circle cx="9" cy="39" r="1.5" fill="#b8fdf9"/>
+            </svg>
+          </span>
+          <span class="home-daily-copy"><small class="daily-eyebrow">BIKA REWARDS</small><strong>Daily Bonus</strong><small>1 Free Spin · 3 Ad Rewards</small><span class="daily-card-range">5K – 100K <small>BAL / REWARD</small></span></span>
+          <span class="daily-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
       </section>
 
       <section id="crash" class="panel game-panel">
@@ -235,7 +259,7 @@
   </main>
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="/miniapp/assets/wallet-history.js?v=20261207-aurora5"></script>
-  <script defer src="/miniapp/app.js?v=20261207-aurora5"></script>
+  <script defer src="/miniapp/assets/wallet-history.js?v=20261207-gift6"></script>
+  <script defer src="/miniapp/app.js?v=20261207-gift6"></script>
 </body>
 </html>
