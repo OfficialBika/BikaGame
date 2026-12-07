@@ -80,10 +80,11 @@ async function main() {
       await capture('daily-bonus','#bikaNavPage.open');
       await page.locator('#dailyFree').click();
       await page.getByText(/15,000 Bal · Reward received/).waitFor();
+      await page.locator('#bnpBack').click();
       await page.locator('[data-nav="topup"]').click();
       await page.locator('#starsPackages [data-stars="10"]').waitFor();
       await page.locator('#starsWalletBack').click();
-      await page.locator('.nav-tabs [data-b="home"]').click();
+      await page.locator('#bnpBack').click();
       assert.equal(polls,0,'home should not poll rocket');
       await page.evaluate(()=>window.openPanel('crash'));
       await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('betting'));

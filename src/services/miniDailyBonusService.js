@@ -36,7 +36,7 @@ async function free(user,now=new Date()){
     const updated=await users.collection().updateOne({_id:user._id,$or:[{lastDailyClaimAt:{$exists:false}},{lastDailyClaimAt:null},{lastDailyClaimAt:{$lt:day}}]},{$set:{lastDailyClaimAt:now}},opts);
     if(!updated.matchedCount)throw new Error('DAILY_ALREADY_CLAIMED');
     const result=await credit(user,amount,'daily_claim',key,session,now);
-    const marker={_id:key,type:'daily_claim_settlement',userId:user.userId,...result,meta:{idempotencyKey:key},createdAt:now};
+    const marker={_id:key,type:'daily_claim_settlement',userId:user.userId,amount:result.amount,balanceAfter:result.balance,meta:{idempotencyKey:key},createdAt:now};
     await markers.insertOne(marker,opts);await logTx(marker,opts);
     return result;
   });
@@ -45,7 +45,7 @@ async function begin(user,now=new Date()){
   const claimId=randomBytes(16).toString('hex');
   return db.withRequiredTx(async session=>{
     const opts={session},fresh=await users.collection().findOne({_id:user._id},opts),s=state(fresh,now);
-    if(!s.adRemaining||s.pending||s.cooldown)throw new Error('AD_NOT_AVAILABLE');
+    if(s.freeAvailable||!s.adRemaining||s.pending||s.cooldown||now.getTime()+PENDING_MS>=new Date(s.dayKey).getTime()+86400000)throw new Error('AD_NOT_AVAILABLE');
     const ad=fresh.miniDailyAds?.day===s.dayKey?fresh.miniDailyAds:{day:s.dayKey,count:0};
     await users.collection().updateOne({_id:user._id},{$set:{miniDailyAds:{...ad,pending:{claimId,expiresAt:new Date(now.getTime()+PENDING_MS)}}}},opts);
     return {claimId};
