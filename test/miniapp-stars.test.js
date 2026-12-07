@@ -17,9 +17,11 @@ test('Mini App Stars checkout is gated, authenticated and credited only from the
   function headers(id){const user=JSON.stringify({id}),date=String(Math.floor(Date.now()/1000)),key=createHmac('sha256','WebAppData').update(process.env.BOT_TOKEN).digest(),hash=createHmac('sha256',key).update('auth_date='+date+'\nuser='+user).digest('hex');return {'content-type':'application/json','X-Telegram-Init-Data':new URLSearchParams({auth_date:date,user,hash}).toString()};}
   async function post(path,body={},id=7){const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/mini/wallet/stars/'+path,{method:'POST',headers:id?headers(id):{'content-type':'application/json'},body:JSON.stringify(body)});return {status:r.status,data:await r.json()};}
   assert.equal((await post('packages',{},null)).status,401);
+  assert.equal((await post('packages')).data.enabled,true);
+  process.env.MINIAPP_STARS_TOPUP_ENABLED='false';
   assert.equal((await post('packages')).data.enabled,false);
   assert.equal((await post('invoice',{stars:10})).status,503);assert.equal(requests.length,0);
-  process.env.MINIAPP_STARS_TOPUP_ENABLED='true';
+  delete process.env.MINIAPP_STARS_TOPUP_ENABLED;
   assert.equal((await post('packages')).data.packages.length,6);
   assert.equal((await post('invoice',{stars:11})).status,400);
   const invoice=await post('invoice',{stars:10,userId:999,balance:99999999});assert.equal(invoice.status,200);
@@ -27,5 +29,6 @@ test('Mini App Stars checkout is gated, authenticated and credited only from the
   assert.equal((await post('status',{payload:invoice.data.payload})).data.credited,false);
   assert.equal((await post('status',{payload:invoice.data.payload},8)).status,400);
   marker={payload:invoice.data.payload,userId:7,stars:10,bal:600000};
+  process.env.MINIAPP_STARS_TOPUP_ENABLED='false'; // already paid invoices remain verifiable
   assert.deepEqual((await post('status',{payload:invoice.data.payload})).data,{ok:true,credited:true,balance:600000,stars:10,amount:600000});
 });

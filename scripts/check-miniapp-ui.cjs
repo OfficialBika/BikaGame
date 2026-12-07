@@ -21,7 +21,7 @@ const mock = {
   '/api/mini/background-music':{ok:true,enabled:false},
   '/api/mini/history':{ok:true,items:[]},
   '/api/mini/wallet/transfers':{ok:true,items:[{direction:'sent',amount:50,otherUserId:'8',note:'<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽',createdAt:'2026-12-06T00:00:00Z'}]},
-  '/api/mini/wallet/stars/packages':{ok:true,enabled:false,rate:60000,packages:[]},
+  '/api/mini/wallet/stars/packages':{ok:true,enabled:true,rate:60000,packages:[10,20,30,40,50,100].map(stars=>({stars,balance:stars*60000}))},
   '/api/mini/wallet/lookup':{ok:true,wallet:{walletId:'Bika8abcde',firstName:'Recipient'}},
   '/api/mini/wallet':{ok:true,wallet:{balance:user.balance,walletId:'BIKA-FIXTURE',maskedWalletId:'••••TURE'}},
   '/api/mini/mines/status':{ok:true,game:null,balance:user.balance},
@@ -39,9 +39,9 @@ async function main() {
       const context=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});
       const page=await context.newPage();
       const errors=[],unexpected=[];
-      let polls=0,activePolls=0,maxPolls=0,transfers=0,phase='betting';
+      let polls=0,activePolls=0,maxPolls=0,transfers=0,phase='betting',invoiceCount=0,statusChecks=0;
       page.on('pageerror',error=>errors.push(error.stack||error.message));
-      await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'synthetic-ui-fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'}},ready(){},expand(){},showPopup(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
+      await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'synthetic-ui-fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'}},ready(){},expand(){},showPopup(){},openInvoice(url,cb){window.fixtureInvoice=url;cb(window.fixtureInvoiceResult||'cancelled');},setHeaderColor(){},setBackgroundColor(){}}};"}));
       await page.route('**/api/mini/**',async route=>{
         const url=new URL(route.request().url()).pathname;
         if(url==='/api/mini/crash/status'){
@@ -51,6 +51,8 @@ async function main() {
           await route.fulfill({json:{ok:true,serverNowMs:Date.now(),onlineCount:1,balance:user.balance,history:[],round:{no:1,state:phase,secondsLeft:phase==='betting'?12:0,betSeconds:15,multiplier:phase==='running'?2.4:phase==='crashed'?3.17:1,crashPoint:phase==='crashed'?3.17:null,players:[],playerCount:0,me:{inRound:phase==='running',canCashout:phase==='running'}}}});
           activePolls--;return;
         }
+        if(url==='/api/mini/wallet/stars/invoice'){invoiceCount++;assert.deepEqual(route.request().postDataJSON(),{stars:10});await route.fulfill({json:{ok:true,url:'https://t.me/$fixture',payload:'fixture-payment-'+invoiceCount}});return;}
+        if(url==='/api/mini/wallet/stars/status'){statusChecks++;assert.equal(route.request().postDataJSON().payload,'fixture-payment-2');await route.fulfill({json:statusChecks===1?{ok:true,credited:false}:{ok:true,credited:true,balance:723456}});return;}
         if(url==='/api/mini/wallet/transfer'){transfers++;const body=route.request().postDataJSON();assert.deepEqual(body,{walletId:'Bika8abcde',amount:50,note:'<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽'});await route.fulfill({json:{ok:true,senderBalance:123406,note:body.note,notificationSent:true}});return;}
         if(!Object.hasOwn(mock,url)){unexpected.push(url);await route.fulfill({status:400,json:{ok:false,error:'Unexpected fixture route'}});return;}
         await route.fulfill({json:mock[url]});
@@ -110,8 +112,19 @@ async function main() {
         }
         if(tab==='wallet'){
           await page.locator('#walletTopup').click();
-          await page.getByText('Stars Top Up is currently unavailable.',{exact:true}).waitFor();
-          await capture('stars-unavailable','#bikaNavPage.open');
+          await page.locator('#starsPackages [data-stars="10"]').waitFor();
+          assert.equal(await page.locator('#starsPackages button').count(),6);
+          await capture('stars-packages','#bikaNavPage.open');
+          await page.locator('#starsPackages [data-stars="10"]').click();
+          await page.getByText('Payment cancelled. No balance was added.',{exact:true}).waitFor();
+          assert.equal(statusChecks,0);
+          await page.evaluate(()=>{window.fixtureInvoiceResult='paid';});
+          await page.locator('#starsPackages [data-stars="10"]').click();
+          await page.getByText(/Payment not confirmed yet/).waitFor();
+          assert(await page.locator('#starsPackages [data-stars="10"]').isDisabled());
+          await page.locator('#starsCheck').click();
+          await page.getByText('Payment confirmed. Balance added successfully.',{exact:true}).waitFor();
+          assert.equal(invoiceCount,2);assert.equal(statusChecks,2);
           await page.locator('#starsWalletBack').click();
           await page.locator('#walletTransfer').click();
           await capture('transfer','#bikaNavPage.open');

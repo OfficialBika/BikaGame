@@ -30,7 +30,8 @@ function payloadFor(stars, userId, screenMessageId) {
   return JSON.stringify(data);
 }
 
-function miniAppStarsEnabled() { return process.env.MINIAPP_STARS_TOPUP_ENABLED === 'true'; }
+// Default to enabled; explicit false (or an unrecognized setting) disables new invoices.
+function miniAppStarsEnabled() { return String(process.env.MINIAPP_STARS_TOPUP_ENABLED ?? 'true').trim().toLowerCase() === 'true'; }
 function miniAppPayloadFor(stars,userId) {
   if(!isValidPackage(stars)||!/^\d+$/.test(String(userId)))throw new Error('INVALID_STARS_PACKAGE');
   return JSON.stringify({v:1,kind:'bal_purchase',stars:Number(stars),userId:String(userId),miniAppId:crypto.randomBytes(12).toString('hex')});
