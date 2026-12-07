@@ -401,6 +401,7 @@ async function connectMongo() {
   collections.auction_bids = db.collection('auction_bids');
   collections.daily_tournaments = db.collection('daily_tournaments');
   collections.transaction_outbox = db.collection('transaction_outbox');
+  collections.transfer_log_outbox = db.collection('transfer_log_outbox');
   collections.financial_idempotency = db.collection('financial_idempotency');
   collections.financial_settlements = db.collection('financial_settlements');
   // Telegram payment charge IDs are permanent idempotency keys and must not expire with game-history markers.
@@ -410,6 +411,7 @@ async function connectMongo() {
   collections.transactions = historyReady && historyDb ? historyDb.collection(HISTORY_COLLECTION) : null;
 
   await safeCreateIndex(collections.transaction_outbox, { status: 1, createdAt: 1 }, { name: 'transaction_outbox_pending_createdAt' });
+  await safeCreateIndex(collections.transfer_log_outbox, { nextAttemptAt: 1, leaseUntil: 1, createdAt: 1 }, { name: 'transfer_log_delivery_queue' });
   // Financial idempotency keys can protect legitimate delayed retries. Do not TTL-delete
   // these records after seven days; game/history markers have separate retention policy.
   await safeCreateIndex(collections.financial_settlements, { createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60, name: 'ttl_financial_settlements_7d' });

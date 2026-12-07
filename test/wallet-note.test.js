@@ -29,7 +29,7 @@ test('wallet memo persists in transfer metadata, returns in history, and is esca
   assert.equal(sent.status,200);assert.equal(sent.data.note,note.trim());assert.equal(sent.data.notificationSent,true);
   assert.equal(records[0].meta.note,note.trim());assert.equal(messages[0].id,8);assert.equal(messages[0].options.parse_mode,'HTML');assert.match(messages[0].text,/&lt;b&gt;Memo&lt;\/b&gt; &amp; မြန်မာ/);assert.ok(!messages[0].text.includes('<b>Memo</b>'));assert.ok(messages[0].text.includes('🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽\nSecond line'));
   const history=await post('transfers',{});assert.equal(history.data.items[0].note,note.trim());
-  const noNote=await post('transfer',base);assert.equal(noNote.status,200);assert.equal(noNote.data.note,'');assert.equal(records[1].meta.note,undefined);assert.ok(!messages[1].text.includes('Note:'));
-  failDM=true;const blocked=await post('transfer',{...base,note:'saved despite DM failure'});assert.equal(blocked.status,200);assert.equal(blocked.data.notificationSent,false);assert.equal(records.length,3);assert.equal(records[2].meta.note,'saved despite DM failure');
-  failDM=false;const longEmoji='😀'.repeat(200);const emoji=await post('transfer',{...base,note:longEmoji});assert.equal(emoji.status,200);assert.equal(records[3].meta.note,longEmoji);assert.ok(messages.at(-1).text.includes(longEmoji));
+  for(const empty of [undefined,null,'','   \n','\u200b\u200d']){const noNote=await post('transfer',{...base,note:empty});assert.equal(noNote.status,400);assert.equal(noNote.data.error,'TRANSFER_NOTE_REQUIRED');}assert.equal(records.length,1);
+  failDM=true;const blocked=await post('transfer',{...base,note:'saved despite DM failure'});assert.equal(blocked.status,200);assert.equal(blocked.data.notificationSent,false);assert.equal(records.length,2);assert.equal(records[1].meta.note,'saved despite DM failure');
+  failDM=false;const longEmoji='😀'.repeat(200);const emoji=await post('transfer',{...base,note:longEmoji});assert.equal(emoji.status,200);assert.equal(records[2].meta.note,longEmoji);assert.ok(messages.at(-1).text.includes(longEmoji));
 });

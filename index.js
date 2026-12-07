@@ -54,6 +54,7 @@ async function startTelegramBot(app) {
 }
 function listen(app){return new Promise((resolve,reject)=>{server=app.listen(env.PORT,()=>{logger.info(`Web server listening on ${env.PORT}`);resolve();});server.once('error',reject);});}
 const sportsEventAutoStop = require('./src/services/sportsEventAutoStopService');
+const transferLogs = require('./src/services/transferLogService');
 let sportsAutoStopStarted = false;
 
 async function main(){
@@ -76,6 +77,7 @@ async function main(){
     historyRetentionTimer.unref?.();
   }
   await initBotInfo();
+  transferLogs.start(bot);
   loadAllModules(bot);
   const twoDService = require('./src/services/twoDService');
   await twoDService.init(bot);
@@ -92,5 +94,5 @@ async function main(){
   logger.info(`Owner ID: ${env.OWNER_ID}`);
   await startTelegramBot(app);
 }
-async function shutdown(signal){logger.info(`Shutdown: ${signal}`);isReady=false;if(historyRetentionTimer)clearInterval(historyRetentionTimer);if(sportsAutoStopStarted)sportsEventAutoStop.stopSportsEventAutoStop();try{await stopTransactionHistoryOutbox();}catch(err){logger.warn(`Transaction outbox shutdown warning: ${err?.message||err}`);}try{if(server)await new Promise((resolve)=>server.close(resolve));}catch(err){logger.warn(`HTTP server close warning: ${err?.message||err}`);}try{await bot.stop(signal);}catch(err){logger.warn(`Bot stop warning: ${err?.message||err}`);}try{await closeMongo();}catch(err){logger.warn(`Mongo close warning: ${err?.message||err}`);}process.exit(0);}
+async function shutdown(signal){logger.info(`Shutdown: ${signal}`);isReady=false;transferLogs.stop();if(historyRetentionTimer)clearInterval(historyRetentionTimer);if(sportsAutoStopStarted)sportsEventAutoStop.stopSportsEventAutoStop();try{await stopTransactionHistoryOutbox();}catch(err){logger.warn(`Transaction outbox shutdown warning: ${err?.message||err}`);}try{if(server)await new Promise((resolve)=>server.close(resolve));}catch(err){logger.warn(`HTTP server close warning: ${err?.message||err}`);}try{await bot.stop(signal);}catch(err){logger.warn(`Bot stop warning: ${err?.message||err}`);}try{await closeMongo();}catch(err){logger.warn(`Mongo close warning: ${err?.message||err}`);}process.exit(0);}
 process.once('SIGINT',()=>shutdown('SIGINT'));process.once('SIGTERM',()=>shutdown('SIGTERM'));process.on('unhandledRejection',(reason)=>logger.error('UnhandledRejection',reason));process.on('uncaughtException',(err)=>logger.error('UncaughtException',err));main().catch((err)=>{logger.error('BOOT ERROR',err);process.exit(1);});

@@ -1,6 +1,7 @@
 'use strict';
 
 const { ObjectId } = require('mongodb');
+const transferLogs = require('./transferLogService');
 const { col, isHistoryConfigured, isDbOneWriteBlocked, markDbOneWriteBlocked } = require('../config/database');
 
 async function logTx(doc, opts = {}) {
@@ -15,7 +16,7 @@ async function logTx(doc, opts = {}) {
     // This write is in the same DB1 transaction as the balance/treasury update.
     // A remote DB2 outage or quota limit cannot erase the intent: a worker retries
     // this durable outbox row until the idempotent DB2 upsert succeeds.
-    return await col('transaction_outbox').insertOne({
+    const result = await col('transaction_outbox').insertOne({
       targetId: ledgerId,
       sourceId: ledgerId,
       status: 'pending',
@@ -24,6 +25,8 @@ async function logTx(doc, opts = {}) {
       createdAt,
       updatedAt: createdAt,
     }, opts);
+    await transferLogs.enqueue(ledgerDoc, opts);
+    return result;
   } catch (err) {
     // An outbox insert is a DB1 write. If DB1 is quota-blocked the containing
     // transaction must abort, so no balance mutation can commit without intent.
