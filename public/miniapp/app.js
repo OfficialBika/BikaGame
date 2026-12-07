@@ -95,7 +95,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       'Transfer Balance',
       '<div class="bnp-kicker">BIKA PAY</div><h2 class="bnp-heading">Send Balance</h2><section class="bnp-card wallet-card"><div class="wallet-label">YOUR AVAILABLE BALANCE</div><div class="bnp-balance" id="transferBalance">Loading…</div><div class="transfer-balance-hint">Available to transfer from your wallet</div><label for="transferWallet" class="wallet-label transfer-recipient-label">RECIPIENT WALLET ID</label><input id="transferWallet" class="wallet-input" autocomplete="off" autocapitalize="characters" placeholder="Bika527286282bdkqx" value="' +
         esc(prefill) +
-        '"><div id="recipientPreview" class="recipient-preview"></div><label for="transferAmount" class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><label for="transferNote" class="wallet-label transfer-note-label">NOTE (OPTIONAL)</label><textarea id="transferNote" class="wallet-input transfer-note-input" maxlength="400" rows="3" placeholder="Add a note for the recipient" aria-describedby="transferNoteHint"></textarea><div id="transferNoteHint" class="transfer-note-hint"><span>Visible to the recipient and in transfer history.</span><output id="transferNoteCount" for="transferNote">0 / 200</output></div><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
+        '"><div id="recipientPreview" class="recipient-preview"></div><label for="transferAmount" class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><label for="transferNote" class="wallet-label transfer-note-label">NOTE (REQUIRED)</label><textarea id="transferNote" class="wallet-input transfer-note-input" maxlength="400" rows="3" required placeholder="Enter a transfer note" aria-describedby="transferNoteHint"></textarea><div id="transferNoteHint" class="transfer-note-hint"><span>Visible to the recipient, transfer history and private Transfer Logs admins. Do not enter sensitive information.</span><output id="transferNoteCount" for="transferNote">0 / 200</output></div><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm" disabled>CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
     );
     const wid = document.getElementById('transferWallet'),
       preview = document.getElementById('recipientPreview'),
@@ -106,7 +106,10 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       balanceEl = document.getElementById('transferBalance');
     let target = null,
       timer = null,
-      currentBalance = null;
+      currentBalance = null, submitting = false;
+    const confirmButton = document.getElementById('transferConfirm');
+    const hasNote = () => Boolean(note.value.trim().replace(/[\p{White_Space}\p{Default_Ignorable_Code_Point}]/gu,''));
+    function updateConfirm(){const count=Array.from(note.value).length;noteCount.textContent=`${count} / 200`;note.setAttribute('aria-invalid',String(!hasNote()||count>200));confirmButton.disabled=submitting||!hasNote()||count>200;}
     async function lookup() {
       const value = wid.value.trim().toUpperCase();
       target = null;
@@ -139,7 +142,8 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       }, 250);
     }
     wid.oninput = lookup;
-    note.oninput = () => { const count=Array.from(note.value).length; noteCount.textContent = `${count} / 200`; note.setAttribute("aria-invalid",String(count>200)); };
+    note.oninput = updateConfirm;
+    updateConfirm();
     document.getElementById('transferCancel').onclick = closePage;
     document.getElementById('transferConfirm').onclick = async () => {
       const value = wid.value.trim().toUpperCase(),
@@ -150,7 +154,9 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       if (currentBalance !== null && amt > currentBalance) return (status.textContent = 'Balance မလုံလောက်ပါ။');
       const btn = document.getElementById('transferConfirm');
       const memo = note.value.trim();
-      if (Array.from(memo).length > 200) return (status.textContent = 'Note must be 200 characters or fewer.');
+      if (submitting || !hasNote()) return (status.textContent = 'A transfer note is required.');
+      if (Array.from(note.value).length > 200) return (status.textContent = 'Note must be 200 characters or fewer.');
+      submitting = true;
       btn.disabled = true;
       wid.disabled = amount.disabled = note.disabled = true;
       status.textContent = 'Processing transfer…';
@@ -166,8 +172,9 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
         }, 700);
       } catch (e) {
         status.textContent = e.message;
-        btn.disabled = false;
+        submitting = false;
         wid.disabled = amount.disabled = note.disabled = false;
+        updateConfirm();
       }
     };
     if (prefill) lookup();

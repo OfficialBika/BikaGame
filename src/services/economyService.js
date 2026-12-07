@@ -159,11 +159,12 @@ async function transferBalance(fromUserId, toUserId, amount, meta = {}) {
     const recipient = await getUser(toUserId);
     const recipientId = recipient?.userId ?? toUserId;
 
-    await userModel.collection().updateOne(
+    const recipientAfter = extract(await userModel.collection().findOneAndUpdate(
       { userId: recipientId },
       { $inc: { balance: amt }, $set: { updatedAt: new Date() }, $setOnInsert: { createdAt: new Date() } },
-      { session, upsert: true }
-    );
+      { session, upsert: true, returnDocument: 'after' }
+    ));
+    if (!recipientAfter) throw new Error('USER_CREDIT_FAILED');
 
     await logTx({
       type,
@@ -171,6 +172,7 @@ async function transferBalance(fromUserId, toUserId, amount, meta = {}) {
       toUserId: recipientId,
       amount: amt,
       meta: { ...meta, transferMeta: { idempotencyKey: idem || null } },
+      ...(type === 'gift' && meta.source === 'mini_wallet' ? { walletAudit: { sender: require('./transferLogService').userSnapshot(sender), recipient: require('./transferLogService').userSnapshot(recipientAfter) } } : {}),
     }, opts);
 
     return { ok: true, duplicate: false };

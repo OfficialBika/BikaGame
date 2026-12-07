@@ -89,8 +89,10 @@ async function creditSuccessfulPayment({ userId, stars, bal, chargeId, payload }
       fromUserId: 'TELEGRAM_STARS',
       toUserId: actualUser.userId,
       amount,
+      walletAudit: { recipient: require('./transferLogService').userSnapshot(actualUser) },
       meta: {
         stars,
+        source: parsePayload(payload)?.miniAppId ? 'mini_app' : 'bot',
         exchangeRate: STAR_TO_BAL,
         telegramPaymentChargeId: String(chargeId),
         invoicePayload: String(payload || ''),
