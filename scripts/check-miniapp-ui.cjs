@@ -161,7 +161,7 @@ async function main() {
           await page.locator('#transferAmount').fill('50');
           assert(await page.locator('#transferConfirm').isDisabled());
           await page.locator('#transferNote').fill('   ');assert(await page.locator('#transferConfirm').isDisabled());
-          await page.locator('#transferNote').fill('\\u200b');assert(await page.locator('#transferConfirm').isDisabled());
+          await page.locator('#transferNote').fill('\u200b');assert(await page.locator('#transferConfirm').isDisabled());
           await page.locator('#transferNote').fill('x'.repeat(201));assert(await page.locator('#transferConfirm').isDisabled());
           await page.locator('#transferNote').fill('<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽');
           assert(await page.locator('#transferConfirm').isEnabled());
