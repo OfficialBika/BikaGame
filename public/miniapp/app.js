@@ -95,7 +95,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       'Transfer Balance',
       '<div class="bnp-kicker">BIKA PAY</div><h2 class="bnp-heading">Send Balance</h2><section class="bnp-card wallet-card"><div class="wallet-label">YOUR AVAILABLE BALANCE</div><div class="bnp-balance" id="transferBalance">Loading…</div><div class="transfer-balance-hint">Available to transfer from your wallet</div><label for="transferWallet" class="wallet-label transfer-recipient-label">RECIPIENT WALLET ID</label><input id="transferWallet" class="wallet-input" autocomplete="off" autocapitalize="characters" placeholder="Bika527286282bdkqx" value="' +
         esc(prefill) +
-        '"><div id="recipientPreview" class="recipient-preview"></div><label for="transferAmount" class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><label for="transferNote" class="wallet-label transfer-note-label">NOTE (OPTIONAL)</label><textarea id="transferNote" class="wallet-input transfer-note-input" maxlength="200" rows="3" placeholder="Add a note for the recipient" aria-describedby="transferNoteHint"></textarea><div id="transferNoteHint" class="transfer-note-hint"><span>Visible to the recipient and in transfer history.</span><output id="transferNoteCount" for="transferNote">0 / 200</output></div><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
+        '"><div id="recipientPreview" class="recipient-preview"></div><label for="transferAmount" class="wallet-label transfer-amount-label">AMOUNT</label><input id="transferAmount" class="wallet-input" inputmode="numeric" type="number" min="1" step="1" placeholder="Enter amount"><label for="transferNote" class="wallet-label transfer-note-label">NOTE (OPTIONAL)</label><textarea id="transferNote" class="wallet-input transfer-note-input" maxlength="400" rows="3" placeholder="Add a note for the recipient" aria-describedby="transferNoteHint"></textarea><div id="transferNoteHint" class="transfer-note-hint"><span>Visible to the recipient and in transfer history.</span><output id="transferNoteCount" for="transferNote">0 / 200</output></div><div class="transfer-actions"><button class="bnp-action secondary" id="transferCancel">CANCEL</button><button class="bnp-action" id="transferConfirm">CONFIRM TRANSFER</button></div><div id="transferStatus" class="wallet-status"></div></section>'
     );
     const wid = document.getElementById('transferWallet'),
       preview = document.getElementById('recipientPreview'),
@@ -139,7 +139,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       }, 250);
     }
     wid.oninput = lookup;
-    note.oninput = () => { noteCount.textContent = `${note.value.length} / 200`; };
+    note.oninput = () => { const count=Array.from(note.value).length; noteCount.textContent = `${count} / 200`; note.setAttribute("aria-invalid",String(count>200)); };
     document.getElementById('transferCancel').onclick = closePage;
     document.getElementById('transferConfirm').onclick = async () => {
       const value = wid.value.trim().toUpperCase(),
@@ -150,7 +150,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       if (currentBalance !== null && amt > currentBalance) return (status.textContent = 'Balance မလုံလောက်ပါ။');
       const btn = document.getElementById('transferConfirm');
       const memo = note.value.trim();
-      if (memo.length > 200) return (status.textContent = 'Note must be 200 characters or fewer.');
+      if (Array.from(memo).length > 200) return (status.textContent = 'Note must be 200 characters or fewer.');
       btn.disabled = true;
       wid.disabled = amount.disabled = note.disabled = true;
       status.textContent = 'Processing transfer…';
@@ -179,15 +179,70 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       balanceEl.textContent = '—';
     }
   }
+  async function topup() {
+    openPage('Top Up Balance','<div class="bnp-kicker">BIKA PAY</div><h2 class="bnp-heading">Top Up Balance</h2><section class="bnp-card stars-topup-card"><div class="stars-topup-heading"><span aria-hidden="true">★</span><div><h3>Telegram Stars</h3><small>Official Telegram checkout</small></div></div><p id="starsRate" class="wallet-status">Checking availability…</p><div id="starsPackages" class="stars-package-grid"></div><div id="starsStatus" class="wallet-status" role="status" aria-live="polite"></div><button id="starsCheck" class="bnp-action secondary" hidden>CHECK PAYMENT STATUS</button><button id="starsWalletBack" class="bnp-action secondary">BACK TO WALLET</button><small>Payment help: /paysupport in the BIKA bot.</small></section>');
+    const grid=document.getElementById('starsPackages'),rate=document.getElementById('starsRate'),status=document.getElementById('starsStatus'),check=document.getElementById('starsCheck');
+    document.getElementById('starsWalletBack').onclick=wallet;
+    let active=false,payload=null,checking=false;
+    function lock(value){active=value;grid.querySelectorAll('button').forEach(b=>b.disabled=value);}
+    async function verify(){
+      if(!payload||checking||!status.isConnected)return;
+      checking=true;check.disabled=true;status.textContent='Checking Telegram payment confirmation…';
+      try{
+        const result=await api('/api/mini/wallet/stars/status',{payload});
+        if(!status.isConnected)return;
+        if(result.credited){
+          setBalance(result.balance);
+          status.textContent='Payment confirmed. Balance added successfully.';
+          payload=null;check.hidden=true;lock(false);
+        }else{
+          status.textContent='Payment not confirmed yet. Do not pay again for the same purchase. Check status or contact /paysupport with your receipt.';
+          check.hidden=false;
+        }
+      }catch(e){if(status.isConnected)status.textContent=e.message+' · Check again or contact /paysupport.';}
+      finally{checking=false;check.disabled=false;}
+    }
+    check.onclick=verify;
+    try{
+      const d=await api('/api/mini/wallet/stars/packages');
+      if(!grid.isConnected)return;
+      if(!d.enabled){rate.textContent='Stars Top Up is currently unavailable.';status.textContent='Payments are not enabled for this Mini App.';return;}
+      if(!tg?.openInvoice){rate.textContent='Open this Mini App in an updated Telegram client.';return;}
+      rate.textContent='1 Star = '+Number(d.rate).toLocaleString()+' Bal';
+      const packs=Array.isArray(d.packages)?d.packages:[];
+      for(const p of packs){
+        const b=document.createElement('button');b.type='button';b.className='stars-package';b.dataset.stars=String(p.stars);
+        const title=document.createElement('strong');title.textContent='★ '+p.stars+' Stars';
+        const amount=document.createElement('span');amount.textContent=Number(p.balance).toLocaleString()+' Bal';b.append(title,amount);grid.append(b);
+        b.onclick=async()=>{
+          if(active||!status.isConnected)return;
+          lock(true);status.textContent='Opening Telegram checkout…';
+          try{
+            const invoice=await api('/api/mini/wallet/stars/invoice',{stars:p.stars});
+            if(!status.isConnected)return;
+            payload=invoice.payload;
+            tg.openInvoice(invoice.url,async result=>{
+              if(!status.isConnected)return;
+              if(result==='paid'||result==='pending'){check.hidden=false;await verify();}
+              else if(result==='cancelled'){payload=null;status.textContent='Payment cancelled. No balance was added.';lock(false);}
+              else {check.hidden=false;status.textContent='Payment status unknown. Check the receipt before retrying.';}
+            });
+          }catch(e){if(status.isConnected){status.textContent=e.message; if(payload)check.hidden=false;else lock(false);}}
+        };
+      }
+    }catch(e){if(status.isConnected)status.textContent=e.message;}
+  }
+
   async function wallet() {
     openPage(
       'Wallet',
-      '<div class="bnp-kicker">BIKA FINANCE</div><h2 class="bnp-heading">Your Wallet</h2><section class="bnp-card wallet-card"><div class="wallet-label">AVAILABLE BALANCE</div><div class="bnp-balance" id="walletBalance">Loading…</div><div class="wallet-id-row"><div><span class="wallet-label">WALLET ID</span><b id="walletIdValue">••••••••••</b></div><button id="walletEye" class="wallet-eye" aria-label="Reveal wallet id">◉</button></div><div class="bnp-actions"><button class="bnp-action" id="walletTopup" disabled>TOP UP UNAVAILABLE</button><button class="bnp-action secondary" id="walletTransfer">TRANSFER BALANCE</button></div></section><div class="bnp-stat-grid"><div class="bnp-stat"><span>ACCOUNT</span><b>Telegram Wallet</b></div><div class="bnp-stat"><span>STATUS</span><b>Active</b></div><div class="bnp-stat"><span>SECURITY</span><b>Protected</b></div></div>'
+      '<div class="bnp-kicker">BIKA FINANCE</div><h2 class="bnp-heading">Your Wallet</h2><section class="bnp-card wallet-card"><div class="wallet-label">AVAILABLE BALANCE</div><div class="bnp-balance" id="walletBalance">Loading…</div><div class="wallet-id-row"><div><span class="wallet-label">WALLET ID</span><b id="walletIdValue">••••••••••</b></div><button id="walletEye" class="wallet-eye" aria-label="Reveal wallet id">◉</button></div><div class="bnp-actions"><button class="bnp-action" id="walletTopup">TOP UP BALANCE</button><button class="bnp-action secondary" id="walletTransfer">TRANSFER BALANCE</button></div></section><div class="bnp-stat-grid"><div class="bnp-stat"><span>ACCOUNT</span><b>Telegram Wallet</b></div><div class="bnp-stat"><span>STATUS</span><b>Active</b></div><div class="bnp-stat"><span>SECURITY</span><b>Protected</b></div></div>'
     );
     const balanceEl = document.getElementById('walletBalance'),
       idEl = document.getElementById('walletIdValue'),
       eye = document.getElementById('walletEye');
     document.getElementById('walletTransfer').onclick = () => transfer();
+    document.getElementById('walletTopup').onclick = () => topup();
     try {
       const d = await api('/api/mini/wallet');
       const w = d.wallet;

@@ -21,14 +21,15 @@ test('wallet memo persists in transfer metadata, returns in history, and is esca
   const user=JSON.stringify({id:7}),date=String(Math.floor(Date.now()/1000)),key=createHmac('sha256','WebAppData').update(process.env.BOT_TOKEN).digest(),hash=createHmac('sha256',key).update('auth_date='+date+'\nuser='+user).digest('hex');
   const headers={'content-type':'application/json','X-Telegram-Init-Data':new URLSearchParams({auth_date:date,user,hash}).toString()};
   const post=async(path,body,auth=true)=>{const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/mini/wallet/'+path,{method:'POST',headers:auth?headers:{'content-type':'application/json'},body:JSON.stringify(body)});return {status:r.status,data:await r.json()};};
-  const base={walletId:'Bika8abcde',amount:50},note=' <b>Memo</b> & မြန်မာ\nSecond line ';
+  const base={walletId:'Bika8abcde',amount:50},note=' <b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽\nSecond line ';
   assert.equal((await post('transfer',{...base,note},false)).status,401);
-  for(const invalid of [{text:'x'},'x'.repeat(201),'a\u0000b'])assert.equal((await post('transfer',{...base,note:invalid})).status,400);
+  for(const invalid of [{text:'x'},'x'.repeat(201),'😀'.repeat(201),'a\u0000b','\ud800'])assert.equal((await post('transfer',{...base,note:invalid})).status,400);
   assert.equal(records.length,0);
   const sent=await post('transfer',{...base,note});
   assert.equal(sent.status,200);assert.equal(sent.data.note,note.trim());assert.equal(sent.data.notificationSent,true);
-  assert.equal(records[0].meta.note,note.trim());assert.equal(messages[0].id,8);assert.equal(messages[0].options.parse_mode,'HTML');assert.match(messages[0].text,/&lt;b&gt;Memo&lt;\/b&gt; &amp; မြန်မာ/);assert.ok(!messages[0].text.includes('<b>Memo</b>'));
+  assert.equal(records[0].meta.note,note.trim());assert.equal(messages[0].id,8);assert.equal(messages[0].options.parse_mode,'HTML');assert.match(messages[0].text,/&lt;b&gt;Memo&lt;\/b&gt; &amp; မြန်မာ/);assert.ok(!messages[0].text.includes('<b>Memo</b>'));assert.ok(messages[0].text.includes('🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽\nSecond line'));
   const history=await post('transfers',{});assert.equal(history.data.items[0].note,note.trim());
   const noNote=await post('transfer',base);assert.equal(noNote.status,200);assert.equal(noNote.data.note,'');assert.equal(records[1].meta.note,undefined);assert.ok(!messages[1].text.includes('Note:'));
   failDM=true;const blocked=await post('transfer',{...base,note:'saved despite DM failure'});assert.equal(blocked.status,200);assert.equal(blocked.data.notificationSent,false);assert.equal(records.length,3);assert.equal(records[2].meta.note,'saved despite DM failure');
+  failDM=false;const longEmoji='😀'.repeat(200);const emoji=await post('transfer',{...base,note:longEmoji});assert.equal(emoji.status,200);assert.equal(records[3].meta.note,longEmoji);assert.ok(messages.at(-1).text.includes(longEmoji));
 });

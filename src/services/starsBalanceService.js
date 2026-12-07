@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const userModel = require('../models/userModel');
 const { withRequiredTx, col } = require('../config/database');
 const { logTx } = require('./transactionService');
@@ -29,6 +30,11 @@ function payloadFor(stars, userId, screenMessageId) {
   return JSON.stringify(data);
 }
 
+function miniAppStarsEnabled() { return process.env.MINIAPP_STARS_TOPUP_ENABLED === 'true'; }
+function miniAppPayloadFor(stars,userId) {
+  if(!isValidPackage(stars)||!/^\d+$/.test(String(userId)))throw new Error('INVALID_STARS_PACKAGE');
+  return JSON.stringify({v:1,kind:'bal_purchase',stars:Number(stars),userId:String(userId),miniAppId:crypto.randomBytes(12).toString('hex')});
+}
 function parsePayload(payload) {
   try {
     const data = JSON.parse(String(payload || ''));
@@ -36,10 +42,12 @@ function parsePayload(payload) {
       return null;
     }
 
+    if(data.miniAppId!==undefined&&!/^[a-f0-9]{24}$/.test(String(data.miniAppId)))return null;
     const messageId = Number(data.screenMessageId);
     return {
       stars: Number(data.stars),
       userId: String(data.userId),
+      miniAppId: data.miniAppId || null,
       screenMessageId: Number.isSafeInteger(messageId) && messageId > 0 ? messageId : null,
     };
   } catch (_) {
@@ -126,4 +134,6 @@ module.exports = {
   payloadFor,
   parsePayload,
   creditSuccessfulPayment,
+  miniAppStarsEnabled,
+  miniAppPayloadFor,
 };

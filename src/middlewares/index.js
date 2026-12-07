@@ -1,6 +1,6 @@
 'use strict';
 
-const { parsePayload } = require('../services/starsBalanceService');
+const { parsePayload, miniAppStarsEnabled } = require('../services/starsBalanceService');
 const logger = require('../utils/logger');
 
 function registerPreCheckoutHandler(bot) {
@@ -12,6 +12,7 @@ function registerPreCheckoutHandler(bot) {
     const amount = Number(query.total_amount);
     const valid = Boolean(
       parsed
+      && (!parsed.miniAppId || miniAppStarsEnabled())
       && String(parsed.userId) === String(ctx.from?.id)
       && query.currency === 'XTR'
       && Number.isSafeInteger(amount)

@@ -16,6 +16,7 @@ const {
   payloadFor,
   parsePayload,
   creditSuccessfulPayment,
+  miniAppStarsEnabled,
 } = require('../../services/starsBalanceService');
 
 let invoiceNonceCounter = 0;
@@ -348,6 +349,7 @@ function registerStarsHandlers(bot) {
     const query = ctx.update.pre_checkout_query;
     const parsed = parsePayload(query.invoice_payload);
     const valid = parsed
+      && (!parsed.miniAppId || miniAppStarsEnabled())
       && String(parsed.userId) === String(ctx.from.id)
       && query.currency === 'XTR'
       && Number(query.total_amount) === parsed.stars

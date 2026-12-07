@@ -20,7 +20,8 @@ const mock = {
   '/api/mini/me':{ok:true,user},
   '/api/mini/background-music':{ok:true,enabled:false},
   '/api/mini/history':{ok:true,items:[]},
-  '/api/mini/wallet/transfers':{ok:true,items:[{direction:'sent',amount:50,otherUserId:'8',note:'<b>Memo</b> & မြန်မာ',createdAt:'2026-12-06T00:00:00Z'}]},
+  '/api/mini/wallet/transfers':{ok:true,items:[{direction:'sent',amount:50,otherUserId:'8',note:'<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽',createdAt:'2026-12-06T00:00:00Z'}]},
+  '/api/mini/wallet/stars/packages':{ok:true,enabled:false,rate:60000,packages:[]},
   '/api/mini/wallet/lookup':{ok:true,wallet:{walletId:'Bika8abcde',firstName:'Recipient'}},
   '/api/mini/wallet':{ok:true,wallet:{balance:user.balance,walletId:'BIKA-FIXTURE',maskedWalletId:'••••TURE'}},
   '/api/mini/mines/status':{ok:true,game:null,balance:user.balance},
@@ -50,7 +51,7 @@ async function main() {
           await route.fulfill({json:{ok:true,serverNowMs:Date.now(),onlineCount:1,balance:user.balance,history:[],round:{no:1,state:phase,secondsLeft:phase==='betting'?12:0,betSeconds:15,multiplier:phase==='running'?2.4:phase==='crashed'?3.17:1,crashPoint:phase==='crashed'?3.17:null,players:[],playerCount:0,me:{inRound:phase==='running',canCashout:phase==='running'}}}});
           activePolls--;return;
         }
-        if(url==='/api/mini/wallet/transfer'){transfers++;const body=route.request().postDataJSON();assert.deepEqual(body,{walletId:'Bika8abcde',amount:50,note:'<b>Memo</b> & မြန်မာ'});await route.fulfill({json:{ok:true,senderBalance:123406,note:body.note,notificationSent:true}});return;}
+        if(url==='/api/mini/wallet/transfer'){transfers++;const body=route.request().postDataJSON();assert.deepEqual(body,{walletId:'Bika8abcde',amount:50,note:'<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽'});await route.fulfill({json:{ok:true,senderBalance:123406,note:body.note,notificationSent:true}});return;}
         if(!Object.hasOwn(mock,url)){unexpected.push(url);await route.fulfill({status:400,json:{ok:false,error:'Unexpected fixture route'}});return;}
         await route.fulfill({json:mock[url]});
       });
@@ -65,6 +66,8 @@ async function main() {
       await page.waitForFunction(()=>document.querySelector('#stickyBalanceText')?.textContent.includes('123,456'));
       await capture('home','#home.active');
       assert.equal(await page.locator('#home .neon-landing').count(),1);
+      assert(!/neon/i.test(await page.locator('#home').innerText()));
+      assert.match(await page.locator('#home').innerText(),/Bika Game Arena/i);
       assert.equal(await page.locator('#home .widget,#home .game-tile,#home #gameLibrary').count(),0);
       assert(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),'home must fit the viewport');
       assert.equal(polls,0,'home should not poll rocket');
@@ -106,14 +109,18 @@ async function main() {
           assert.equal(await page.locator('#gamesSearchGrid [data-game]').count(),1);
         }
         if(tab==='wallet'){
+          await page.locator('#walletTopup').click();
+          await page.getByText('Stars Top Up is currently unavailable.',{exact:true}).waitFor();
+          await capture('stars-unavailable','#bikaNavPage.open');
+          await page.locator('#starsWalletBack').click();
           await page.locator('#walletTransfer').click();
           await capture('transfer','#bikaNavPage.open');
           assert(await page.locator('#transferAmount').isVisible());
           await page.locator('#transferWallet').fill('Bika8abcde');
           await page.locator('#recipientPreview').getByText('Recipient',{exact:true}).waitFor();
           await page.locator('#transferAmount').fill('50');
-          await page.locator('#transferNote').fill('<b>Memo</b> & မြန်မာ');
-          assert.equal(await page.locator('#transferNote').getAttribute('maxlength'),'200');
+          await page.locator('#transferNote').fill('<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽');
+          assert.equal(await page.locator('#transferNote').getAttribute('maxlength'),'400');
           assert.match(await page.locator('#transferNoteCount').textContent(),/\/ 200/);
           await page.locator('#transferConfirm').click();
           await page.getByText('Transfer successful ✓',{exact:true}).waitFor();
@@ -121,7 +128,7 @@ async function main() {
           await page.locator('#walletTransferHistory').waitFor({state:'visible'});
           await page.locator('#walletTransferHistory').click();
           await page.locator('.transfer-memo span').waitFor();
-          assert.equal(await page.locator('.transfer-memo span').textContent(),'<b>Memo</b> & မြန်မာ');
+          assert.equal(await page.locator('.transfer-memo span').textContent(),'<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽');
           assert.equal(await page.locator('.transfer-memo span b').count(),0);
         }
         await page.locator('#bnpBack').click();
