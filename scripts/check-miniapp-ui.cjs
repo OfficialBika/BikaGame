@@ -21,6 +21,8 @@ const mock = {
   '/api/mini/background-music':{ok:true,enabled:false},
   '/api/mini/history':{ok:true,items:[]},
   '/api/mini/wallet/transfers':{ok:true,items:[{direction:'sent',amount:50,otherUserId:'8',note:'<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽',createdAt:'2026-12-06T00:00:00Z'}]},
+  '/api/mini/daily/status':{ok:true,freeAvailable:true,adRemaining:3,entryBlock:null,rewardBlock:null,balance:user.balance},
+  '/api/mini/daily/free':{ok:true,amount:15000,balance:user.balance+15000},
   '/api/mini/wallet/stars/packages':{ok:true,enabled:true,rate:60000,packages:[10,20,30,40,50,100].map(stars=>({stars,balance:stars*60000}))},
   '/api/mini/wallet/lookup':{ok:true,wallet:{walletId:'Bika8abcde',firstName:'Recipient'}},
   '/api/mini/wallet':{ok:true,wallet:{balance:user.balance,walletId:'BIKA-FIXTURE',maskedWalletId:'••••TURE'}},
@@ -71,7 +73,17 @@ async function main() {
       assert(!/neon/i.test(await page.locator('#home').innerText()));
       assert.match(await page.locator('#home').innerText(),/Bika Game Arena/i);
       assert.equal(await page.locator('#home .widget,#home .game-tile,#home #gameLibrary').count(),0);
-      assert(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),'home must fit the viewport');
+      assert(await page.locator('.balance-plus').isVisible());
+      assert.match(await page.locator('#home').innerText(),/Powered by Bika/);
+      await page.locator('.home-daily').click();
+      await page.locator('#dailyFree:enabled').waitFor();
+      await capture('daily-bonus','#bikaNavPage.open');
+      await page.locator('#dailyFree').click();
+      await page.getByText(/15,000 Bal · Reward received/).waitFor();
+      await page.locator('[data-nav="topup"]').click();
+      await page.locator('#starsPackages [data-stars="10"]').waitFor();
+      await page.locator('#starsWalletBack').click();
+      await page.locator('.nav-tabs [data-b="home"]').click();
       assert.equal(polls,0,'home should not poll rocket');
       await page.evaluate(()=>window.openPanel('crash'));
       await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('betting'));

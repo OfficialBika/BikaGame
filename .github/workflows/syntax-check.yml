@@ -28,6 +28,9 @@ jobs:
       - name: Run game and Mini App regression tests
         run: npm test
 
+      - name: Run daily bonus configuration and reset tests
+        run: node --test test/mini-daily-bonus.test.js
+
       - name: Run 2D payout configuration tests
         run: npm run test:2d
 
