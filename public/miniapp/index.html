@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#080a17">
   <meta name="description" content="BIKA Game Arena — premium Telegram gaming experience.">
   <title>BIKA Game Arena</title>
-  <link rel="stylesheet" href="/miniapp/neon.css?v=20261208-transferlog7">
+  <link rel="stylesheet" href="/miniapp/neon.css?v=20261208-rocket-galaxy1">
 </head>
 <body class="bika-neon" data-bika-game="home">
   <div id="bikaSplash" class="splash" role="status" aria-label="Loading BIKA Game Arena">
@@ -104,7 +104,7 @@
       <section id="crash" class="panel game-panel">
         <header class="game-page-head rocket-page-head">
           <button class="back-home" data-open="home" aria-label="Back to home">‹ Home</button>
-          <div class="rocket-head-copy"><p class="kicker">BIKA / ORBIT</p><h2>Rocket Crash</h2><small>Live flight arena</small></div>
+          <div class="rocket-head-copy"><p class="kicker">BIKA / NEON GALAXY</p><h2>Rocket Crash</h2><small>Neon Galaxy · Live flight arena</small></div>
           <span class="status-chip rocket-live-chip"><i></i> LIVE</span>
         </header>
         <div class="rocket-workspace">
@@ -116,33 +116,48 @@
             <div id="rocketScene" class="rocket-scene connecting">
               <svg class="orbit-sky" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                 <defs>
-                  <radialGradient id="orbitPlanet"><stop stop-color="#7167ff"/><stop offset=".62" stop-color="#29245f"/><stop offset="1" stop-color="#10152f"/></radialGradient>
-                  <linearGradient id="orbitRing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#64fff4"/><stop offset="1" stop-color="#b96aff"/></linearGradient>
-                  <radialGradient id="orbitNebula"><stop stop-color="#9752fb" stop-opacity=".5"/><stop offset="1" stop-color="#9752fb" stop-opacity="0"/></radialGradient>
+                  <radialGradient id="orbitPlanet" cx=".32" cy=".25" r=".8"><stop stop-color="#a885ff"/><stop offset=".5" stop-color="#3f337d"/><stop offset="1" stop-color="#11132e"/></radialGradient>
+                  <linearGradient id="orbitRing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#55e7ff"/><stop offset=".5" stop-color="#9264ff"/><stop offset="1" stop-color="#f259cf"/></linearGradient>
+                  <radialGradient id="orbitNebula"><stop stop-color="#9264ff" stop-opacity=".42"/><stop offset="1" stop-color="#9264ff" stop-opacity="0"/></radialGradient>
+                  <radialGradient id="orbitPinkNebula"><stop stop-color="#f259cf" stop-opacity=".23"/><stop offset="1" stop-color="#f259cf" stop-opacity="0"/></radialGradient>
+                  <linearGradient id="orbitHorizon" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#9264ff" stop-opacity=".18"/><stop offset="1" stop-color="#08091b" stop-opacity=".8"/></linearGradient>
                 </defs>
-                <ellipse cx="285" cy="88" rx="160" ry="110" fill="url(#orbitNebula)"/>
-                <g fill="#e5ecff" opacity=".65"><circle cx="29" cy="13" r="1.7"/><circle cx="126" cy="74" r="0.7"/><circle cx="223" cy="135" r="0.7"/><circle cx="320" cy="196" r="0.7"/><circle cx="23" cy="257" r="0.7"/><circle cx="120" cy="28" r="0.7"/><circle cx="217" cy="89" r="0.7"/><circle cx="314" cy="150" r="1.7"/><circle cx="17" cy="211" r="0.7"/><circle cx="114" cy="272" r="0.7"/><circle cx="211" cy="43" r="0.7"/><circle cx="308" cy="104" r="0.7"/><circle cx="11" cy="165" r="0.7"/><circle cx="108" cy="226" r="0.7"/><circle cx="205" cy="287" r="1.7"/><circle cx="302" cy="58" r="0.7"/><circle cx="5" cy="119" r="0.7"/><circle cx="102" cy="180" r="0.7"/><circle cx="199" cy="241" r="0.7"/><circle cx="296" cy="12" r="0.7"/><circle cx="393" cy="73" r="0.7"/><circle cx="96" cy="134" r="1.7"/><circle cx="193" cy="195" r="0.7"/><circle cx="290" cy="256" r="0.7"/><circle cx="387" cy="27" r="0.7"/><circle cx="90" cy="88" r="0.7"/><circle cx="187" cy="149" r="0.7"/><circle cx="284" cy="210" r="0.7"/><circle cx="381" cy="271" r="1.7"/><circle cx="84" cy="42" r="0.7"/><circle cx="181" cy="103" r="0.7"/><circle cx="278" cy="164" r="0.7"/><circle cx="375" cy="225" r="0.7"/><circle cx="78" cy="286" r="0.7"/><circle cx="175" cy="57" r="0.7"/><circle cx="272" cy="118" r="1.7"/></g>
-                <g transform="translate(343 68) rotate(-22)"><ellipse rx="67" ry="17" fill="none" stroke="#a687ff" opacity=".45" stroke-width="2"/><circle r="40" fill="url(#orbitPlanet)" stroke="#9a8bfa" stroke-opacity=".55"/><path d="M-67 0A67 17 0 0 0 67 0" fill="none" stroke="url(#orbitRing)" stroke-width="2.5" opacity=".8"/></g>
-                <path d="M0 267Q200 230 400 267V300H0Z" fill="#111c3d"/><path d="M0 267Q200 230 400 267" fill="none" stroke="#557cc5" stroke-opacity=".55" stroke-width="2"/>
+                <ellipse cx="285" cy="82" rx="190" ry="142" fill="url(#orbitNebula)"/>
+                <ellipse cx="35" cy="260" rx="175" ry="125" fill="url(#orbitPinkNebula)"/>
+                <g class="orbit-stars" fill="#e5ecff"><circle cx="29" cy="13" r="1.45" opacity="0.85"/><circle cx="126" cy="74" r="0.55" opacity="0.5"/><circle cx="223" cy="135" r="0.55" opacity="0.5"/><circle cx="320" cy="196" r="0.55" opacity="0.85"/><circle cx="17" cy="257" r="1" opacity="0.5"/><circle cx="114" cy="18" r="0.55" opacity="0.5"/><circle cx="211" cy="79" r="0.55" opacity="0.85"/><circle cx="308" cy="140" r="0.55" opacity="0.5"/><circle cx="5" cy="201" r="1" opacity="0.5"/><circle cx="102" cy="262" r="0.55" opacity="0.85"/><circle cx="199" cy="23" r="0.55" opacity="0.5"/><circle cx="296" cy="84" r="1.45" opacity="0.5"/><circle cx="393" cy="145" r="1" opacity="0.85"/><circle cx="90" cy="206" r="0.55" opacity="0.5"/><circle cx="187" cy="267" r="0.55" opacity="0.5"/><circle cx="284" cy="28" r="0.55" opacity="0.85"/><circle cx="381" cy="89" r="1" opacity="0.5"/><circle cx="78" cy="150" r="0.55" opacity="0.5"/><circle cx="175" cy="211" r="0.55" opacity="0.85"/><circle cx="272" cy="272" r="0.55" opacity="0.5"/><circle cx="369" cy="33" r="1" opacity="0.5"/><circle cx="66" cy="94" r="0.55" opacity="0.85"/><circle cx="163" cy="155" r="1.45" opacity="0.5"/><circle cx="260" cy="216" r="0.55" opacity="0.5"/><circle cx="357" cy="277" r="1" opacity="0.85"/><circle cx="54" cy="38" r="0.55" opacity="0.5"/><circle cx="151" cy="99" r="0.55" opacity="0.5"/><circle cx="248" cy="160" r="0.55" opacity="0.85"/><circle cx="345" cy="221" r="1" opacity="0.5"/><circle cx="42" cy="282" r="0.55" opacity="0.5"/><circle cx="139" cy="43" r="0.55" opacity="0.85"/><circle cx="236" cy="104" r="0.55" opacity="0.5"/><circle cx="333" cy="165" r="1" opacity="0.5"/><circle cx="30" cy="226" r="1.45" opacity="0.85"/><circle cx="127" cy="287" r="0.55" opacity="0.5"/><circle cx="224" cy="48" r="0.55" opacity="0.5"/><circle cx="321" cy="109" r="1" opacity="0.85"/><circle cx="18" cy="170" r="0.55" opacity="0.5"/><circle cx="115" cy="231" r="0.55" opacity="0.5"/><circle cx="212" cy="292" r="0.55" opacity="0.85"/><circle cx="309" cy="53" r="1" opacity="0.5"/><circle cx="6" cy="114" r="0.55" opacity="0.5"/><circle cx="103" cy="175" r="0.55" opacity="0.85"/><circle cx="200" cy="236" r="0.55" opacity="0.5"/><circle cx="297" cy="297" r="1.45" opacity="0.5"/><circle cx="394" cy="58" r="0.55" opacity="0.85"/><circle cx="91" cy="119" r="0.55" opacity="0.5"/><circle cx="188" cy="180" r="0.55" opacity="0.5"/><circle cx="285" cy="241" r="1" opacity="0.85"/><circle cx="382" cy="2" r="0.55" opacity="0.5"/><circle cx="79" cy="63" r="0.55" opacity="0.5"/><circle cx="176" cy="124" r="0.55" opacity="0.85"/><circle cx="273" cy="185" r="1" opacity="0.5"/><circle cx="370" cy="246" r="0.55" opacity="0.5"/><circle cx="67" cy="7" r="0.55" opacity="0.85"/><circle cx="164" cy="68" r="1.45" opacity="0.5"/><circle cx="261" cy="129" r="1" opacity="0.5"/><circle cx="358" cy="190" r="0.55" opacity="0.85"/><circle cx="55" cy="251" r="0.55" opacity="0.5"/><circle cx="152" cy="12" r="0.55" opacity="0.5"/><circle cx="249" cy="73" r="1" opacity="0.85"/><circle cx="346" cy="134" r="0.55" opacity="0.5"/><circle cx="43" cy="195" r="0.55" opacity="0.5"/><circle cx="140" cy="256" r="0.55" opacity="0.85"/><circle cx="237" cy="17" r="1" opacity="0.5"/><circle cx="334" cy="78" r="0.55" opacity="0.5"/><circle cx="31" cy="139" r="1.45" opacity="0.85"/><circle cx="128" cy="200" r="0.55" opacity="0.5"/><circle cx="225" cy="261" r="1" opacity="0.5"/><circle cx="322" cy="22" r="0.55" opacity="0.85"/><circle cx="19" cy="83" r="0.55" opacity="0.5"/><circle cx="116" cy="144" r="0.55" opacity="0.5"/><circle cx="213" cy="205" r="1" opacity="0.85"/><circle cx="310" cy="266" r="0.55" opacity="0.5"/><circle cx="7" cy="27" r="0.55" opacity="0.5"/><circle cx="104" cy="88" r="0.55" opacity="0.85"/><circle cx="201" cy="149" r="1" opacity="0.5"/><circle cx="298" cy="210" r="1.45" opacity="0.5"/><circle cx="395" cy="271" r="0.55" opacity="0.85"/><circle cx="92" cy="32" r="0.55" opacity="0.5"/><circle cx="189" cy="93" r="1" opacity="0.5"/><circle cx="286" cy="154" r="0.55" opacity="0.85"/><circle cx="383" cy="215" r="0.55" opacity="0.5"/><circle cx="80" cy="276" r="0.55" opacity="0.5"/></g>
+                <g transform="translate(348 44) rotate(-29)" opacity=".64"><ellipse rx="82" ry="20" fill="none" stroke="#f259cf" opacity=".35" stroke-width="5"/><circle r="48" fill="url(#orbitPlanet)" stroke="#a89aff" stroke-opacity=".4"/><path d="M-82 0A82 20 0 0 0 82 0" fill="none" stroke="url(#orbitRing)" stroke-width="2.5" opacity=".85"/></g>
+                <path d="M0 270Q40 235 86 263Q130 238 164 270H0Z M232 300Q266 250 303 266Q350 232 400 251V300Z" fill="#9264ff" opacity=".12"/>
+                <path d="M0 263Q200 225 400 263V300H0Z" fill="url(#orbitHorizon)"/>
+                <g fill="none" stroke="#9264ff" stroke-opacity=".16" stroke-width=".7"><path d="M0 270H400M0 283H400M0 296H400M0 300L180 205M70 300L188 205M140 300L196 205M210 300L204 205M280 300L212 205M350 300L220 205M400 300L228 205"/></g>
               </svg>
               <div class="orbit-grid" aria-hidden="true"></div>
               <svg id="rocketTrajectory" class="rocket-trajectory" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <defs><linearGradient id="orbitTrail" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#b77cff"/><stop offset=".6" stop-color="#6ba5ff"/><stop offset="1" stop-color="#64fff1"/></linearGradient></defs>
+                <defs><linearGradient id="orbitTrail" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#f259cf"/><stop offset=".48" stop-color="#9264ff"/><stop offset="1" stop-color="#55e7ff"/></linearGradient></defs>
                 <path class="orbit-guide" d="M12 83 Q54 83 88 21"/>
                 <path id="rocketTrajectoryGlow" d="M12 83 Q54 83 88 21" pathLength="100"/>
                 <path id="rocketTrajectoryPath" d="M12 83 Q54 83 88 21" pathLength="100"/>
               </svg>
-              <svg id="rocketArt" class="rocket-inline-art orbit-ship" viewBox="-52 -34 142 68" aria-hidden="true">
-                <defs><linearGradient id="orbitHull" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".43" stop-color="#c5e5ff"/><stop offset="1" stop-color="#667bb7"/></linearGradient><linearGradient id="orbitWing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5a3ff"/><stop offset="1" stop-color="#7966ff"/></linearGradient><linearGradient id="orbitExhaust"><stop stop-color="#8b50ff" stop-opacity="0"/><stop offset=".45" stop-color="#7f8dff"/><stop offset=".8" stop-color="#50fff0"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
-                <g class="orbit-flame"><path d="M-5-8Q-33-13-48 0Q-28 13-5 8Z" fill="url(#orbitExhaust)"/><path d="M-9-4Q-24-7-35 0Q-24 7-9 4Z" fill="#a9ffff"/></g>
-                <path d="M9-10L-7-25L19-22L33-10M9 10L-7 25L19 22L33 10" fill="url(#orbitWing)" stroke="#d5b7ff" stroke-width="1.3"/>
-                <path d="M0-9L9-12L9 12L0 9Z" fill="#647cb2" stroke="#b4d5ff"/>
-                <path d="M7 0Q15-19 44-16Q66-13 83 0Q66 13 44 16Q15 19 7 0Z" fill="url(#orbitHull)" stroke="#f0faff" stroke-width="1.2"/>
-                <path d="M66-9Q76-5 83 0Q76 5 66 9L69 0Z" fill="#ad85ff"/>
-                <circle cx="43" cy="0" r="10" fill="#182c53" stroke="#65fff2" stroke-width="2.5"/><circle cx="40" cy="-3" r="3" fill="#d9ffff"/><path d="M14-8L21-10M14 8L21 10" stroke="#5768af" stroke-width="2"/>
+              <svg id="rocketArt" class="rocket-inline-art orbit-ship" viewBox="-92 -34 184 68" aria-hidden="true">
+                <defs>
+                  <linearGradient id="orbitHull" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".35" stop-color="#d6ddfc"/><stop offset=".64" stop-color="#8799c9"/><stop offset="1" stop-color="#39486b"/></linearGradient>
+                  <linearGradient id="orbitWing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f259cf"/><stop offset="1" stop-color="#9264ff"/></linearGradient>
+                  <linearGradient id="orbitExhaust"><stop stop-color="#f259cf" stop-opacity="0"/><stop offset=".35" stop-color="#9264ff" stop-opacity=".8"/><stop offset=".75" stop-color="#55e7ff"/><stop offset="1" stop-color="#fff"/></linearGradient>
+                </defs>
+                <g class="orbit-flame">
+                  <path d="M-26 -12 Q-58 -24 -89 0 Q-58 24 -26 12Z" fill="url(#orbitExhaust)" opacity=".25"/>
+                  <path d="M-26 -8 Q-60 -13 -85 0 Q-60 13 -26 8Z" fill="url(#orbitExhaust)"/>
+                  <path d="M-27 -3 Q-50 -6 -65 0 Q-50 6 -27 3Z" fill="#eaffff"/>
+                </g>
+                <path d="M-23 -9L-39 -25L-13 -21L10 -8Z M-23 9L-39 25L-13 21L10 8Z" fill="url(#orbitWing)" stroke="#f1a2ee" stroke-width="1.3"/>
+                <path d="M-29 -11 Q10 -17 40 0 Q10 17 -29 11Z" fill="url(#orbitHull)" stroke="#edf4ff" stroke-width="1"/>
+                <path d="M24 -8 Q34 -6 40 0 Q34 6 24 8Z" fill="#f259cf"/>
+                <path d="M-30 -8V8" stroke="#455681" stroke-width="6"/>
+                <path d="M-22 -9L-18 9" stroke="#55e7ff" stroke-width="2"/>
+                <circle cx="9" cy="0" r="9" fill="#111b40" stroke="#55e7ff" stroke-width="2"/><circle cx="9" cy="0" r="5" fill="#557bce"/><circle cx="6" cy="-3" r="2.4" fill="#e6faff"/>
+                <text x="-9" y="4" font-size="10" font-weight="900" fill="#263256">B</text>
               </svg>
-              <div class="orbit-impact" aria-hidden="true">✧</div>
-              <div class="orbit-hud"><span id="rocketRunTag" class="rocket-run-tag">CONNECTING</span><span class="orbit-wordmark">BIKA<span> / ORBIT</span></span></div>
+              <div class="orbit-impact" aria-hidden="true"><svg viewBox="-56 -56 112 112"><g fill="none" stroke="#ff91ae"><circle r="29" opacity=".7"/><circle r="46" opacity=".35"/><path d="M-54 0H-38M54 0H38M0 -54V-38M0 54V38M-38 -38L-27 -27M38 38L27 27M-38 38L-27 27M38 -38L27 -27" stroke-width="2"/></g><circle r="7" fill="#ffbad0" opacity=".85"/></svg></div>
+              <div class="orbit-hud"><span id="rocketRunTag" class="rocket-run-tag">CONNECTING</span><span class="orbit-wordmark">BIKA<span> / GALAXY</span></span></div>
               <div class="orbit-readout">
                 <div class="orbit-countdown" aria-hidden="true"><div id="roundCountdown" class="countdown-bubble">—</div></div>
                 <div class="orbit-multiplier-label">CURRENT MULTIPLIER</div>

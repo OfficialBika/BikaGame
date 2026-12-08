@@ -128,3 +128,66 @@ body{background:radial-gradient(ellipse at 75% 0,#3c216b55,transparent 520px),ra
 [dir="rtl"] .daily-chevron svg{transform:scaleX(-1)}
 @media(max-width:420px){.home-daily{grid-template-columns:60px minmax(0,1fr) 32px;padding:12px 11px;gap:9px}.home-daily-icon{width:60px;height:60px}.home-daily-copy strong{font-size:20px}.daily-chevron{width:32px;height:32px}.daily-chevron svg{width:17px;height:17px}}
 @media(max-width:340px){.home-daily{grid-template-columns:49px minmax(0,1fr) 29px;gap:7px;padding:10px}.home-daily-icon{width:49px;height:49px}.daily-chevron{width:29px;height:29px}.home-daily-copy strong{font-size:18px}}
+
+/* BIKA NEON GALAXY — Rocket only; existing server state, actions and SVG path contract remain intact. */
+#crash{--orbit-accent:#55e7ff;--orbit-violet:#9264ff;--orbit-pink:#f259cf;--orbit-border:#343052;--orbit-surface:#11122a}
+#crash .rocket-head-copy .kicker{color:#c0a8ff;letter-spacing:.13em}
+#crash .rocket-head-copy h2{color:#f4f3ff;text-shadow:0 0 15px #9264ff40}
+#crash .rocket-main-card,#crash .rocket-side-card{background:linear-gradient(145deg,#16142d,#090b20 75%);border-color:#343052;box-shadow:0 6px 24px #03041255;border-radius:17px}
+#crash .rocket-stage-top{padding:2px 1px 0}
+#crash .rocket-round-pill{background:#11122a;border-color:#343052;color:#cbd1ed}
+#crash .rocket-phase-pill{background:#1d1838;border-color:#655399;color:#d6c5ff}
+#crash .rocket-icon-btn{color:#c6c5df}
+#crash .rocket-scene{height:clamp(300px,39vw,430px);border:1px solid transparent;background:radial-gradient(ellipse at 80% 25%,#42277855,transparent 60%) padding-box,radial-gradient(ellipse at 8% 90%,#f259cf20,transparent 56%) padding-box,linear-gradient(#08091b,#08091b) padding-box,linear-gradient(130deg,#55e7ff,#9264ff 48%,#f259cf) border-box;box-shadow:0 0 14px #9264ff30;border-radius:16px}
+#crash .orbit-grid{background:linear-gradient(90deg,#9264ff0b 1px,transparent 1px),linear-gradient(#9264ff0b 1px,transparent 1px);background-size:32px 32px;opacity:.55}
+#crash .rocket-trajectory .orbit-guide{stroke:#a28bf53d;stroke-width:.6}
+#crash #rocketTrajectoryGlow{stroke:url(#orbitTrail);stroke-width:6;opacity:.22;fill:none}
+#crash #rocketTrajectoryPath{stroke:url(#orbitTrail);stroke-width:1.8;stroke-linecap:round;fill:none}
+#crash .orbit-ship{width:clamp(128px,24vw,184px);filter:drop-shadow(0 0 6px #55e7ff45);pointer-events:none}
+#crash .orbit-flame{transform-origin:-26px 0;transform-box:view-box}
+#crash .running .orbit-flame{animation:galaxy-exhaust .45s ease-in-out infinite alternate}
+#crash .betting .orbit-flame,#crash .connecting .orbit-flame,#crash .crashed .orbit-flame,#crash .no_bets .orbit-flame{opacity:0}
+#crash .orbit-stars{opacity:.68}
+#crash .running .orbit-stars{animation:galaxy-stars 4s ease-in-out infinite alternate}
+#crash .orbit-readout{inset:48px 10px auto;gap:6px;justify-content:flex-start}
+#crash .betting .orbit-readout,#crash .connecting .orbit-readout{inset:48px 10px 48px;justify-content:center}
+#crash .orbit-multiplier-label{font-size:10px;letter-spacing:.22em;color:#c1bddb}
+#crash .rocket-multiplier{font-size:clamp(46px,10vw,83px);line-height:1.12;letter-spacing:-.055em;color:#eaf8ff;text-shadow:none}
+@supports ((background-clip:text) or (-webkit-background-clip:text)){
+#crash .rocket-multiplier{background:linear-gradient(165deg,#fff 18%,#55e7ff 62%,#9264ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 8px #55e7ff35)}
+#crash .crashed .rocket-multiplier{background:linear-gradient(165deg,#fff,#ff91ae);-webkit-background-clip:text;background-clip:text;color:transparent;filter:none;text-shadow:none}
+#crash .no_bets .rocket-multiplier{background:none;color:#c8c5df;filter:none}
+}
+#crash .rocket-state{background:#11122ad9;border-color:#343052;color:#d1d4ec;font-size:11px}
+#crash .rocket-run-tag{background:#11122a;border-color:#3b5871;color:#55e7ff}
+#crash .orbit-wordmark span{color:#c5a4ff}
+#crash .orbit-footer,#crash .orbit-footer>span:last-child{color:#b5b4cf}
+#crash .orbit-countdown{background:conic-gradient(#55e7ff calc(var(--count-progress,0)*1turn),#343052 0);box-shadow:none}
+#crash .countdown-bubble{background:#11122a;color:#55e7ff}
+#crash .crashed .rocket-run-tag{background:#29182b;color:#ff9eb4;border-color:#73455d}
+#crash .orbit-impact{width:76px;height:76px;text-shadow:none;pointer-events:none}
+#crash .orbit-impact svg{width:100%;height:100%;display:block}
+#crash .rocket-history-inline,#crash .rocket-bet-zone{background:linear-gradient(145deg,#11122a,#0b0c20);border:1px solid #343052;border-radius:13px;padding:11px}
+#crash .rocket-history-title h3{color:#f0edff}
+#crash .rocket-history-list .odd{background:#11132b;border:1px solid #343052;color:#d5d4e9;border-radius:7px}
+#crash .rocket-history-list .odd.red{color:#ffb1c4;border-color:#75465d}
+#crash .rocket-history-list .odd.yellow{color:#f5d68d;border-color:#786644}
+#crash .rocket-history-list .odd.blue{color:#a3eaf8;border-color:#366278}
+#crash .rocket-history-list .odd.green{color:#cdbbff;border-color:#665399}
+#crash .orbit-controls-head .kicker,#crash .rocket-side-head .kicker{color:#c0a8ff}
+#crash .rocket-bet-input{background:#090b20;border-color:#343052}
+#crash .rocket-quick-bets button{background:#10122a;border-color:#343052;color:#d0cce5}
+#crash .rocket-quick-bets button:disabled{color:#898ca7;opacity:.65}
+#crash .rocket-bet-now:not(:disabled),#crash .rocket-cashout:not(:disabled){background:linear-gradient(115deg,#55e7ff,#ad94ff);color:#080c1f;border:1px solid #77c8ff;box-shadow:none}
+#crash .rocket-bet-now:disabled,#crash .rocket-cashout:disabled{background:#14152b;color:#a4a7c0;border:1px solid #343052;box-shadow:none}
+#crash .rocket-result{background:#10122a;color:#cbd2ed}
+#crash .rocket-total-strip>span{background:#090b20;border-color:#343052}
+#crash .rocket-total-strip>span:first-child b{color:#55e7ff}
+#crash .rocket-total-strip>span:last-child b{color:#f6a9df}
+#crash .player-row.me{background:#231c3c}
+#crash .rocket-quick-bets button:focus-visible,#crash .rocket-bet-row button:focus-visible,#crash #rocketRefresh:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@keyframes galaxy-exhaust{from{transform:scaleX(.82);opacity:.75}to{transform:scaleX(1.04);opacity:1}}
+@keyframes galaxy-stars{from{opacity:.5}to{opacity:.78}}
+@media(max-width:800px){#crash .rocket-scene{height:clamp(252px,48vh,340px)}#crash .orbit-readout{inset:42px 7px auto;gap:4px}#crash .betting .orbit-readout,#crash .connecting .orbit-readout{inset:42px 7px 42px}#crash .rocket-multiplier{font-size:clamp(45px,13vw,70px)}#crash .orbit-multiplier-label{font-size:9px}#crash .orbit-ship{width:clamp(115px,36vw,154px)}#crash .rocket-history-inline,#crash .rocket-bet-zone{padding:9px}}
+@media(max-width:360px){#crash .rocket-scene{height:252px}#crash .rocket-head-copy small{font-size:10px}#crash .orbit-ship{width:120px}}
+@media(prefers-reduced-motion:reduce){#crash .running .orbit-stars,#crash .running .orbit-flame{animation:none}}

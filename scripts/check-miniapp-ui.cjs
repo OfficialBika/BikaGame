@@ -104,6 +104,11 @@ async function main() {
       await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('betting'));
       assert(await page.locator('#crashStartBtn').isEnabled());
       assert(await page.locator('#cashoutBtn').isDisabled());
+      assert.match(await page.locator('#crash .rocket-head-copy').innerText(), /NEON GALAXY/i);
+      assert.equal(await page.locator('#orbitTrail stop').count(),3);
+      assert.equal(await page.locator('#orbitTrail stop').first().getAttribute('stop-color'),'#f259cf');
+      assert.equal(await page.locator('#crash .orbit-stars circle').count(),84);
+      assert.equal(await page.locator('#rocketArt .orbit-flame').evaluate(el=>getComputedStyle(el).opacity),'0');
       await capture('rocket-betting','#crash.active');
       phase='running';
       await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('running'));
@@ -111,11 +116,15 @@ async function main() {
       assert(await page.locator('#crashStartBtn').isDisabled());
       assert(await page.locator('#cashoutBtn').isEnabled());
       assert(Number(await page.locator('#rocketArt').getAttribute('data-progress'))>0);
+      assert.equal(await page.locator('#rocketArt .orbit-flame').evaluate(el=>getComputedStyle(el).animationName),'none','respect reduced motion');
+      assert.equal(await page.locator('#rocketArt .orbit-flame').evaluate(el=>getComputedStyle(el).opacity),'1');
       await capture('rocket-running','#crash.active');
       phase='crashed';
       await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('crashed'));
       assert.equal(await page.locator('#crashMultiplier').textContent(),'x3.17');
       assert(await page.locator('#cashoutBtn').isDisabled());
+      assert(await page.locator('#rocketScene .orbit-impact svg').isVisible());
+      assert.equal(await page.locator('#rocketArt .orbit-flame').evaluate(el=>getComputedStyle(el).opacity),'0');
       await capture('rocket-crashed','#crash.active');
       phase='no_bets';
       await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('no_bets'));
