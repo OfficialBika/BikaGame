@@ -104,7 +104,10 @@ async function main() {
       await page.waitForFunction(()=>document.querySelector('#rocketScene').classList.contains('betting'));
       assert(await page.locator('#crashStartBtn').isEnabled());
       assert(await page.locator('#cashoutBtn').isDisabled());
-      assert.match(await page.locator('#crash .rocket-head-copy').innerText(), /NEON GALAXY/i);
+      assert.equal(await page.locator('#crash .rocket-head-copy .kicker').textContent(),'BIKA');
+      assert.equal(await page.locator('#crash .rocket-head-copy small').textContent(),'Live flight arena');
+      assert.equal(await page.locator('#crash .orbit-wordmark').textContent(),'BIKA');
+      assert.doesNotMatch(await page.locator('#crash').innerText(), /galaxy/i);
       assert.equal(await page.locator('#orbitTrail stop').count(),3);
       assert.equal(await page.locator('#orbitTrail stop').first().getAttribute('stop-color'),'#f259cf');
       assert.equal(await page.locator('#crash .orbit-stars circle').count(),84);
