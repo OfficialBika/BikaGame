@@ -17,7 +17,7 @@ module.exports = bot => {
     }
     await ensureUser(target);
     const added = await grant(target.id, ctx.from.id, ctx.chat.id, message.message_id);
-    if (!added) return ctx.reply('ဒီ command အတွက် Weekly Pass ပေးပြီးပါပြီ။');
-    return replyHTML(ctx, '🎟️ ' + mentionHtml(target) + ' ကို Weekly Pass ၇ ရက် ပေးလိုက်ပါပြီ။\nMini App ရဲ့ Home မှာ တစ်ရက် 600,000 Bal ဝင်ယူနိုင်ပါတယ်။');
+    if (!added) return ctx.reply('ဒီ command အတွက် Weekly Bal Pass ပေးပြီးပါပြီ။');
+    return replyHTML(ctx, '🎟️ ' + mentionHtml(target) + ' ကို Weekly Bal Pass ၇ ရက် ပေးလိုက်ပါပြီ။\nMini App ရဲ့ Home မှာ တစ်ရက် 600,000 Bal ဝင်ယူနိုင်ပါတယ်။');
   });
 };
