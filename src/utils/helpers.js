@@ -13,7 +13,7 @@ const BOT_SLASH_COMMANDS = new Set([
   'start','bal','balance','daily','dailyclaim','gift','top10','wallet','sell','webapp',
   'daily_tournament','dailytournament','approve','reject','groupstatus',
   'treasury','setvipwr','vipwr','setrtp','rtp','promortp','setbjrtp','bjrtp',
-  'broadcast','broadcastend','maintenance','on','off','status','ping',
+  'addwp','broadcast','broadcastend','maintenance','on','off','status','ping',
   'auction','bid','bidhistory','shop','buy','mines','crash','dice','shan',
   'two_d','twod','sports','sport'
 ]);

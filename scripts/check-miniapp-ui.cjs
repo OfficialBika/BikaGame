@@ -21,6 +21,7 @@ const mock = {
   '/api/mini/background-music':{ok:true,enabled:false},
   '/api/mini/history':{ok:true,items:[]},
   '/api/mini/wallet/transfers':{ok:true,items:[{direction:'sent',amount:50,otherUserId:'8',note:'<b>Memo</b> & မြန်မာ 🎁 👨‍👩‍👧‍👦 🇲🇲 👍🏽',createdAt:'2026-12-06T00:00:00Z'}]},
+  '/api/mini/weekly/status':{ok:true,enabled:true,active:true,claimed:false,day:3,daysLeft:5,nextReset:Date.now()+86400000,week:['claimed','missed','today','upcoming','upcoming','upcoming','upcoming']},
   '/api/mini/daily/status':{ok:true,freeAvailable:true,adRemaining:3,entryBlock:null,rewardBlock:null,balance:user.balance},
   '/api/mini/daily/free':{ok:true,amount:15000,balance:user.balance+15000},
   '/api/mini/wallet/stars/packages':{ok:true,enabled:true,rate:60000,packages:[10,20,30,40,50,100].map(stars=>({stars,balance:stars*60000}))},
@@ -66,6 +67,9 @@ async function main() {
         await page.screenshot({path:'ui-screenshots/'+width+'-'+label+'.png',animations:'disabled'});
       };
       await page.goto(origin+'/miniapp');
+      await page.locator('#weeklyTrack [data-state=today]').waitFor();
+      assert.equal(await page.locator('#weeklyTrack li').count(),7);
+      assert.equal(await page.locator('#weeklyAction').textContent(),'Claim 600,000 Bal');
       await page.locator('#bikaSplash').waitFor({state:'hidden'});
       await page.waitForFunction(()=>document.querySelector('#stickyBalanceText')?.textContent.includes('123,456'));
       await capture('home','#home.active');

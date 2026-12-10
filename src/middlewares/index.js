@@ -1,5 +1,6 @@
 'use strict';
 
+const weeklyPass = require('../services/weeklyPassService');
 const { parsePayload, miniAppStarsEnabled } = require('../services/starsBalanceService');
 const logger = require('../utils/logger');
 
@@ -8,7 +9,7 @@ function registerPreCheckoutHandler(bot) {
   // answer within 10 seconds, so this path must never wait for MongoDB checks.
   bot.on('pre_checkout_query', async (ctx) => {
     const query = ctx.update.pre_checkout_query;
-    const parsed = parsePayload(query.invoice_payload);
+    const parsed = parsePayload(query.invoice_payload) || weeklyPass.parsePayload(query.invoice_payload);
     const amount = Number(query.total_amount);
     const valid = Boolean(
       parsed

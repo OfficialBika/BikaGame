@@ -1,5 +1,6 @@
 'use strict';
 
+const weeklyPass = require('../../services/weeklyPassService');
 const { COIN } = require('../../config/constants');
 const { getUser } = require('../../services/economyService');
 const { replyHTML } = require('../../utils/telegram');
@@ -347,7 +348,7 @@ function registerStarsHandlers(bot) {
 
   bot.on('pre_checkout_query', async (ctx) => {
     const query = ctx.update.pre_checkout_query;
-    const parsed = parsePayload(query.invoice_payload);
+    const parsed = parsePayload(query.invoice_payload) || weeklyPass.parsePayload(query.invoice_payload);
     const valid = parsed
       && (!parsed.miniAppId || miniAppStarsEnabled())
       && String(parsed.userId) === String(ctx.from.id)
@@ -365,12 +366,17 @@ function registerStarsHandlers(bot) {
     const payment = ctx.message?.successful_payment;
     if (!payment) return;
 
-    const parsed = parsePayload(payment.invoice_payload);
+    const parsed = parsePayload(payment.invoice_payload) || weeklyPass.parsePayload(payment.invoice_payload);
     if (!parsed
       || payment.currency !== 'XTR'
       || Number(payment.total_amount) !== parsed.stars
       || String(parsed.userId) !== String(ctx.from.id)) {
       return ctx.reply('⚠️ Payment received, but the purchase data could not be verified. Please contact /paysupport with your receipt.');
+    }
+
+    if (parsed.weekly) {
+      await weeklyPass.activate(ctx.from.id, payment.telegram_payment_charge_id, payment.invoice_payload);
+      return ctx.reply('⭐ Weekly Pass confirmed. Open Home to claim your daily 600,000 Bal.');
     }
 
     try {
