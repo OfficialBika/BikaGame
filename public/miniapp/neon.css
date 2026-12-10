@@ -193,25 +193,31 @@ body{background:radial-gradient(ellipse at 75% 0,#3c216b55,transparent 520px),ra
 @media(prefers-reduced-motion:reduce){#crash .running .orbit-stars,#crash .running .orbit-flame{animation:none}}
 
 .weekly-pass{
-  margin-top:12px;padding:16px;overflow:hidden;border-radius:20px;color:#f6f3ff;
-  border:1px solid transparent;
-  background:radial-gradient(ellipse at 96% 0%,#52427499,transparent 50%) padding-box,
-    linear-gradient(132deg,#352050,#1c1734 55%,#152a38) padding-box,
-    linear-gradient(115deg,#bd93eb,#665487 55%,#65a8af) border-box;
-  box-shadow:inset 0 1px #ffffff1f,0 5px 18px #08091350;
+  margin-top:12px;padding:12px;overflow:hidden;border:1px solid #a29674;border-radius:15px;color:#f3f5ff;
+  background:radial-gradient(ellipse at 4% 0%,#244979,transparent 62%),linear-gradient(130deg,#15213e,#101a31 66%,#252946);
+  box-shadow:inset 0 0 0 3px #090f214f;
 }
-.weekly-head,.weekly-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.weekly-head h2{margin:0;font-size:20px;letter-spacing:-.03em}
-.weekly-head h2 span{color:#ffe190;text-shadow:0 0 12px #ffb45988}
-.weekly-head>b{padding:4px 9px;border:1px solid #d9b47370;border-radius:20px;color:#ffe0a3;background:#362b3d;font-size:12px}
-.weekly-pass>strong{display:block;margin:9px 0;color:#b5fff0;font-size:clamp(24px,6vw,32px);line-height:1.1;font-variant-numeric:tabular-nums}
-.weekly-pass small,.weekly-pass p,.weekly-actions span{font-size:12px;color:#d7cfe6}
+.weekly-hero{display:flex;align-items:center;gap:clamp(12px,3vw,24px);padding:6px 3px 12px;border-bottom:1px solid #a48a5f66}
+.weekly-ticket{
+  position:relative;isolation:isolate;display:grid;place-items:center;flex:0 0 clamp(64px,18vw,95px);aspect-ratio:1.55;
+  transform:rotate(-10deg);border:2px solid #ffde94;border-radius:5px;
+  background:repeating-linear-gradient(126deg,transparent 0 7px,#a8ddff17 8px 9px),linear-gradient(125deg,#466aa6,#30376e 55%,#68b2c4);
+  box-shadow:3px 4px 0 -1px #323853,4px 5px 0 #bda575,0 6px 16px #020b23;
+}
+.weekly-ticket:before{content:"";position:absolute;inset:3px;border:1px solid #ffe2a87a;border-radius:2px}
+.weekly-ticket:after{content:"";position:absolute;inset:2px 14% 2px auto;border-right:1px dashed #ffe6ab99}
+.weekly-crystal{width:48%;height:66%;margin-right:9%;clip-path:polygon(50% 0,89% 22%,100% 43%,50% 100%,0 43%,12% 22%);
+  background:conic-gradient(from 24deg at 49% 41%,#edffff 0deg 42deg,#8be5ff 42deg 83deg,#385ba9 83deg 153deg,#659eef 153deg 216deg,#adfcff 216deg 270deg,#5177c4 270deg 318deg,#dfffff 318deg)}
+.weekly-head{min-width:0}.weekly-head h2{margin:0;color:#ffe9b6;font-family:Georgia,serif;font-size:clamp(22px,5.7vw,30px);line-height:1.12}
+.weekly-head strong{display:block;margin:4px 0 1px;color:#fff;font-size:clamp(20px,5vw,26px);line-height:1.1}
+.weekly-head small,.weekly-head>span,.weekly-pass p,.weekly-actions span{font-size:12px;color:#c1d2e6}
+.weekly-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .weekly-track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;list-style:none;margin:12px 0 8px;padding:0}
-.weekly-track li{display:grid;place-items:center;gap:1px;padding:4px 0;border-radius:9px;background:#171529;border:1px solid #625370;color:#aaa1bd}
+.weekly-track li{display:grid;place-items:center;gap:1px;padding:6px 0;border-radius:4px;background:linear-gradient(#2d415f,#17243c);border:1px solid #526783;color:#c5ddf9}
 .weekly-track small{font-size:10px;color:inherit}.weekly-track b{line-height:1;font-size:17px}
-.weekly-track [data-state=today]{color:#ffe2a1;border-color:#ecc47d;background:#493345}
+.weekly-track [data-state=today]{color:#ffe2a1;border-color:#ecc47d;background:linear-gradient(#826338,#483925);box-shadow:inset 0 0 0 1px #eec68055}
 .weekly-track [data-state=claimed]{color:#a6ffdf;border-color:#548b82;background:#173c40}
 .weekly-track [data-state=missed]{color:#ddacbf;background:#302332}
 .weekly-pass p{margin:6px 0 12px;line-height:1.45}
-.weekly-actions button{min-height:44px;padding:8px 16px;border:0;border-radius:11px;color:#21162f;font-weight:750;background:linear-gradient(105deg,#edc8ff,#c6b7ff 65%,#ace9ed)}
+.weekly-actions button{min-height:44px;padding:8px 16px;border:0;border-radius:6px;color:#322315;font-weight:750;background:linear-gradient(115deg,#ffebbc,#e5ba72 65%,#f5dda2)}
 .weekly-actions button:disabled{background:#433950;color:#eee7f6}

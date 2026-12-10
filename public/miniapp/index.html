@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#080a17">
   <meta name="description" content="BIKA Game Arena — premium Telegram gaming experience.">
   <title>BIKA Game Arena</title>
-  <link rel="stylesheet" href="/miniapp/neon.css?v=weekly-gift2">
+  <link rel="stylesheet" href="/miniapp/neon.css?v=weekly-ticket3">
 </head>
 <body class="bika-neon" data-bika-game="home">
   <div id="bikaSplash" class="splash" role="status" aria-label="Loading BIKA Game Arena">
@@ -100,8 +100,13 @@
           <span class="daily-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
         <article class="weekly-pass" aria-labelledby="weeklyTitle">
-          <div class="weekly-head"><h2 id="weeklyTitle"><span aria-hidden="true">✦</span> Weekly Pass</h2><b>★ 30 Stars</b></div>
-          <strong>600,000 <small>Bal / day</small></strong>
+          <header class="weekly-hero">
+            <div class="weekly-ticket" aria-hidden="true"><i class="weekly-crystal"></i></div>
+            <div class="weekly-head"><h2 id="weeklyTitle">Weekly Pass</h2>
+              <strong>600,000 <small>Bal / day</small></strong>
+              <span>7 claims · 4,200,000 Bal total</span>
+            </div>
+          </header>
           <ol id="weeklyTrack" class="weekly-track" aria-label="Seven daily rewards"></ol>
           <p>7 days from activation. Unclaimed rewards expire at midnight Myanmar time.</p>
           <div class="weekly-actions"><button id="weeklyAction" type="button" disabled>Buy pass</button><span id="weeklyStatus" role="status"></span></div>
@@ -282,6 +287,6 @@
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="/miniapp/assets/wallet-history.js?v=20261210-weekly1"></script>
-  <script defer src="/miniapp/app.js?v=weekly-gift2"></script>
+  <script defer src="/miniapp/app.js?v=weekly-ticket3"></script>
 </body>
 </html>
