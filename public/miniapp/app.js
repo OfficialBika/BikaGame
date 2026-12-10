@@ -444,11 +444,11 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     const button = document.getElementById('weeklyAction');
     const label = document.getElementById('weeklyStatus');
     const track = document.getElementById('weeklyTrack');
-    const marks = { claimed: '✓', today: '✦', missed: '×', upcoming: '·' };
+    const marks = { claimed: '✓', today: '✦', missed: '×', upcoming: '◇' };
     const cells = Array.from({ length: 7 }, (_, index) => {
       const cell = document.createElement('li');
       const caption = document.createElement('small');
-      caption.textContent = 'D' + (index + 1);
+      caption.textContent = 'Day ' + (index + 1);
       cell.append(document.createElement('b'), caption);
       track.append(cell);
       return cell;
