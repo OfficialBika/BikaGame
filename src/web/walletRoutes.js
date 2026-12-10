@@ -21,21 +21,21 @@ module.exports=function registerWalletRoutes(app,options={}){const bot=options.b
  const starsAvailable=()=>stars.miniAppStarsEnabled()&&Boolean(bot?.telegram?.callApi)&&db.isHistoryConfigured()&&!db.isDbOneWriteBlocked();
  app.post('/api/mini/weekly/status',auth,async(req,res)=>{
    try { return res.json({ok:true,enabled:starsAvailable(),...await weekly.getStatus(req.telegramUser.id)}); }
-   catch { return res.status(503).json({ok:false,message:'Weekly Pass status unavailable.'}); }
+   catch { return res.status(503).json({ok:false,message:'Weekly Bal Pass status unavailable.'}); }
  });
  app.post('/api/mini/weekly/invoice',auth,async(req,res)=>{
    if (!starsAvailable()) return res.status(503).json({ok:false,message:'Stars checkout unavailable.'});
    try {
      const id=req.telegramUser.id;
      await ensureUser(tgUser(req.telegramUser));
-     if ((await weekly.getStatus(id)).active) return res.status(409).json({ok:false,message:'Your Weekly Pass is already active.'});
+     if ((await weekly.getStatus(id)).active) return res.status(409).json({ok:false,message:'Your Weekly Bal Pass is already active.'});
      const url=await bot.telegram.callApi('createInvoiceLink',{
-       title:'BIKA Weekly Pass',description:'Claim 600,000 Bal each day for 7 calendar days, starting today. Unclaimed rewards expire at Myanmar midnight.',
-       payload:weekly.invoicePayload(id),currency:'XTR',provider_token:'',prices:[{label:'Weekly Pass',amount:weekly.PRICE}]
+       title:'BIKA Weekly Bal Pass',description:'Claim 600,000 Bal each day for 7 calendar days, starting today. Unclaimed rewards expire at Myanmar midnight.',
+       payload:weekly.invoicePayload(id),currency:'XTR',provider_token:'',prices:[{label:'Weekly Bal Pass',amount:weekly.PRICE}]
      });
      if (typeof url!=='string'||!url.startsWith('https://t.me/')) throw new Error('INVALID_INVOICE_LINK');
      return res.json({ok:true,url});
-   } catch { return res.status(503).json({ok:false,message:'Unable to create a Weekly Pass invoice.'}); }
+   } catch { return res.status(503).json({ok:false,message:'Unable to create a Weekly Bal Pass invoice.'}); }
  });
  app.post('/api/mini/weekly/claim',auth,async(req,res)=>{
    try { return res.json({ok:true,...await weekly.claim(req.telegramUser.id)}); }

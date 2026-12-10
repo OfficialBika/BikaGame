@@ -25,7 +25,7 @@ function buildLog(doc){
   const audit=doc.walletAudit||{},m=doc.meta||{};
   if(isWeekly){
     return [
-      '🎟️ <b>WEEKLY PASS PURCHASE</b>', '━━━━━━━━━━━━━━━━',
+      '🎟️ <b>WEEKLY BAL PASS PURCHASE</b>', '━━━━━━━━━━━━━━━━',
       'Status: ✅ Completed', 'Purchased: <code>'+dateText+' (MMT)</code>', '',
       ...userLines('Buyer',audit.recipient,doc.toUserId), '',
       'Stars paid: <b>'+fmt(m.stars)+' XTR</b>',

@@ -376,7 +376,7 @@ function registerStarsHandlers(bot) {
 
     if (parsed.weekly) {
       await weeklyPass.activate(ctx.from.id, payment.telegram_payment_charge_id, payment.invoice_payload);
-      return ctx.reply('⭐ Weekly Pass confirmed. Open Home to claim your daily 600,000 Bal.');
+      return ctx.reply('⭐ Weekly Bal Pass confirmed. Open Home to claim your daily 600,000 Bal.');
     }
 
     try {

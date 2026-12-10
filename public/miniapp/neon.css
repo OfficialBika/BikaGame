@@ -206,8 +206,7 @@ body{background:radial-gradient(ellipse at 75% 0,#3c216b55,transparent 520px),ra
 }
 .weekly-ticket:before{content:"";position:absolute;inset:3px;border:1px solid #ffe2a87a;border-radius:2px}
 .weekly-ticket:after{content:"";position:absolute;inset:2px 14% 2px auto;border-right:1px dashed #ffe6ab99}
-.weekly-crystal{width:48%;height:66%;margin-right:9%;clip-path:polygon(50% 0,89% 22%,100% 43%,50% 100%,0 43%,12% 22%);
-  background:conic-gradient(from 24deg at 49% 41%,#edffff 0deg 42deg,#8be5ff 42deg 83deg,#385ba9 83deg 153deg,#659eef 153deg 216deg,#adfcff 216deg 270deg,#5177c4 270deg 318deg,#dfffff 318deg)}
+.weekly-currency{font:bold clamp(28px,8vw,42px)/1 Georgia,serif;color:#ffe3a1;text-shadow:0 2px 2px #182546}
 .weekly-head{min-width:0}.weekly-head h2{margin:0;color:#ffe9b6;font-family:Georgia,serif;font-size:clamp(22px,5.7vw,30px);line-height:1.12}
 .weekly-head strong{display:block;margin:4px 0 1px;color:#fff;font-size:clamp(20px,5vw,26px);line-height:1.1}
 .weekly-head small,.weekly-head>span,.weekly-pass p,.weekly-actions span{font-size:12px;color:#c1d2e6}
