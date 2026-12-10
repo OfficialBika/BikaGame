@@ -14,11 +14,27 @@ function userLines(label,u,id,wallet){
   const uid=String(u?.userId||id||'');
   return ['<b>'+label+':</b> '+mention(u,uid),'User ID: <code>'+escape(uid||'—')+'</code>','Username: '+escape(u?.username?'@'+u.username:'—'),'Wallet: <code>'+escape(wallet||u?.walletId||'—')+'</code>','Balance after: <b>'+fmt(u?.balance)+' '+escape(COIN)+'</b>'];
 }
+function myanmarTime(value) {
+  return new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+}
 function buildLog(doc){
   const isTransfer=doc.type==='gift'&&doc.meta?.source==='mini_wallet',isStars=doc.type==='stars_bal_purchase';
-  if(!isTransfer&&!isStars)return null;
-  const date=new Date(doc.createdAt),dateText=date.toLocaleString('en-GB',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  const isWeekly=doc.type==='weekly_pass_purchase';
+  if(!isTransfer&&!isStars&&!isWeekly)return null;
+  const dateText=myanmarTime(doc.createdAt);
   const audit=doc.walletAudit||{},m=doc.meta||{};
+  if(isWeekly){
+    return [
+      '🎟️ <b>WEEKLY PASS PURCHASE</b>', '━━━━━━━━━━━━━━━━',
+      'Status: ✅ Completed', 'Purchased: <code>'+dateText+' (MMT)</code>', '',
+      ...userLines('Buyer',audit.recipient,doc.toUserId), '',
+      'Stars paid: <b>'+fmt(m.stars)+' XTR</b>',
+      'Pass: '+fmt(m.days)+' days · '+fmt(m.dailyReward)+' Bal per daily claim',
+      'First claim date: '+myanmarTime(m.startsAt).split(',')[0]+' (MMT)',
+      'Expires: <code>'+myanmarTime(m.expiresAt)+' (MMT)</code>',
+      'Source: Mini App', 'Charge ID: <code>'+escape(m.telegramPaymentChargeId)+'</code>',
+    ].join('\n');
+  }
   const lines=[isTransfer?'💸 <b>BAL TRANSFER SUCCESS</b>':'⭐ <b>BAL TOP UP SUCCESS</b>','━━━━━━━━━━━━━━━━','Status: ✅ Completed','Ref: <code>'+escape(String(doc._id))+'</code>','Date: <code>'+escape(dateText)+' (MMT)</code>','Amount: <b>'+fmt(doc.amount)+' '+escape(COIN)+'</b>',''];
   if(isTransfer){
     lines.push(...userLines('Sender',audit.sender,doc.fromUserId,m.senderWalletId),'',...userLines('Recipient',audit.recipient,doc.toUserId,m.recipientWalletId),'','📝 <b>Note:</b> '+escape(m.note||'—'),'Source: Mini App Wallet');

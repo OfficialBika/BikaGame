@@ -440,6 +440,73 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     refresh.onclick=()=>run(async()=>{await status();result.textContent=d.pending?'Waiting for AdsGram confirmation.':d.lastReward?'Latest ad reward: +'+Number(d.lastReward.amount).toLocaleString()+' Bal':'Rewards updated.';});
     try{await status();result.textContent=d.pending?'Waiting for AdsGram confirmation.':'Choose your daily reward.';}catch(e){result.textContent=e.message;}
   }
+  function setupWeeklyPass() {
+    const button = document.getElementById('weeklyAction');
+    const label = document.getElementById('weeklyStatus');
+    const track = document.getElementById('weeklyTrack');
+    const marks = { claimed: '✓', today: '✦', missed: '×', upcoming: '·' };
+    const cells = Array.from({ length: 7 }, (_, index) => {
+      const cell = document.createElement('li');
+      const caption = document.createElement('small');
+      caption.textContent = 'D' + (index + 1);
+      cell.append(document.createElement('b'), caption);
+      track.append(cell);
+      return cell;
+    });
+    function renderTrack(week = []) {
+      cells.forEach((cell, index) => {
+        const value = week[index] || 'upcoming';
+        cell.dataset.state = value;
+        cell.firstChild.textContent = marks[value];
+        cell.setAttribute('aria-label', 'Day ' + (index + 1) + ', ' + value);
+      });
+    }
+    renderTrack();
+    let state, timer, busy = false, pending = false;
+    async function refresh() {
+      clearTimeout(timer);
+      state = await api('/api/mini/weekly/status');
+      renderTrack(state.week);
+      if (state.active) pending = false;
+      label.textContent = state.active ? 'Day ' + state.day + ' · ' + state.daysLeft + ' days left'
+        : pending ? 'Waiting for payment confirmation' : state.enabled ? '' : 'Checkout unavailable';
+      button.textContent = state.active ? (state.claimed ? 'Claimed today ✓' : 'Claim 600,000 Bal')
+        : pending ? 'Check payment' : 'Buy · 30 Stars';
+      button.disabled = state.active ? state.claimed : (!state.enabled && !pending);
+      timer = setTimeout(sync, Math.max(1000, state.nextReset - Date.now() + 200));
+    }
+    function failed(error) {
+      state = null;
+      button.disabled = false;
+      button.textContent = 'Check status';
+      label.textContent = error.message;
+    }
+    async function sync() {
+      if (busy) return;
+      busy = true;
+      button.disabled = true;
+      try { await refresh(); } catch (error) { failed(error); } finally { busy = false; }
+    }
+    button.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      button.disabled = true;
+      try {
+        if (state?.active && !state.claimed) {
+          const reward = await api('/api/mini/weekly/claim');
+          if (reward.credited) setBalance(reward.balance);
+        } else if (state?.enabled && !pending && !state.active) {
+          if (!tg?.openInvoice) throw new Error('Open in Telegram to pay with Stars.');
+          const invoice = await api('/api/mini/weekly/invoice');
+          const result = await new Promise(resolve => tg.openInvoice(invoice.url, resolve));
+          pending = result === 'paid' || result === 'pending';
+        }
+        await refresh();
+      } catch (error) { failed(error); } finally { busy = false; }
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+    sync();
+  }
   function boot() {
     const pages = {
       games,
@@ -473,6 +540,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     top();
     music().catch(() => {});
     if (initData) {
+      setupWeeklyPass();
       const start = getStartParam();
       if (start.startsWith('pay_')) transfer(start.slice(4));
       else if (start === 'pay') transfer();

@@ -5,6 +5,7 @@ const { getWallet, lookupWallet, transferByWallet } = require('../services/walle
 const { COIN } = require('../config/constants');
 const { env } = require('../config/env');
 const txModel = require('../models/transactionModel');
+const weekly = require('../services/weeklyPassService');
 const stars = require('../services/starsBalanceService');
 const db = require('../config/database');
 const dailyBonus = require('../services/miniDailyBonusService');
@@ -18,6 +19,28 @@ async function notifyRecipient(bot,result,senderUserId){if(!bot||!result?.recipi
 module.exports=function registerWalletRoutes(app,options={}){const bot=options.bot||null;
  dailyBonus.register(app,auth,tgUser);
  const starsAvailable=()=>stars.miniAppStarsEnabled()&&Boolean(bot?.telegram?.callApi)&&db.isHistoryConfigured()&&!db.isDbOneWriteBlocked();
+ app.post('/api/mini/weekly/status',auth,async(req,res)=>{
+   try { return res.json({ok:true,enabled:starsAvailable(),...await weekly.getStatus(req.telegramUser.id)}); }
+   catch { return res.status(503).json({ok:false,message:'Weekly Pass status unavailable.'}); }
+ });
+ app.post('/api/mini/weekly/invoice',auth,async(req,res)=>{
+   if (!starsAvailable()) return res.status(503).json({ok:false,message:'Stars checkout unavailable.'});
+   try {
+     const id=req.telegramUser.id;
+     await ensureUser(tgUser(req.telegramUser));
+     if ((await weekly.getStatus(id)).active) return res.status(409).json({ok:false,message:'Your Weekly Pass is already active.'});
+     const url=await bot.telegram.callApi('createInvoiceLink',{
+       title:'BIKA Weekly Pass',description:'Claim 600,000 Bal each day for 7 calendar days, starting today. Unclaimed rewards expire at Myanmar midnight.',
+       payload:weekly.invoicePayload(id),currency:'XTR',provider_token:'',prices:[{label:'Weekly Pass',amount:weekly.PRICE}]
+     });
+     if (typeof url!=='string'||!url.startsWith('https://t.me/')) throw new Error('INVALID_INVOICE_LINK');
+     return res.json({ok:true,url});
+   } catch { return res.status(503).json({ok:false,message:'Unable to create a Weekly Pass invoice.'}); }
+ });
+ app.post('/api/mini/weekly/claim',auth,async(req,res)=>{
+   try { return res.json({ok:true,...await weekly.claim(req.telegramUser.id)}); }
+   catch { return res.status(503).json({ok:false,message:'Unable to confirm your reward. Check status and retry.'}); }
+ });
  app.post('/api/mini/wallet/stars/packages',auth,(req,res)=>{const enabled=starsAvailable();return res.json({ok:true,enabled,rate:stars.STAR_TO_BAL,packages:enabled?stars.PACKAGES.map(count=>({stars:count,balance:stars.packageBal(count)})):[]});});
  app.post('/api/mini/wallet/stars/invoice',auth,async(req,res)=>{if(!starsAvailable())return res.status(503).json({ok:false,error:'STARS_UNAVAILABLE',message:'Stars Top Up is unavailable.'});const count=req.body?.stars;if(typeof count!=='number'||!stars.isValidPackage(count))return res.status(400).json({ok:false,error:'INVALID_STARS_PACKAGE',message:'Invalid Stars package.'});try{await ensureUser(tgUser(req.telegramUser));const payload=stars.miniAppPayloadFor(count,req.telegramUser.id);const balance=stars.packageBal(count);const url=await bot.telegram.callApi('createInvoiceLink',{title:'BIKA Balance',description:balance.toLocaleString('en-US')+' Bal for '+count+' Telegram Stars',payload,currency:'XTR',provider_token:'',prices:[{label:'BIKA Balance',amount:count}]});if(typeof url!=='string'||!/^https:\/\/t\.me\//i.test(url))throw new Error('INVALID_INVOICE_LINK');return res.json({ok:true,url,payload});}catch(err){console.warn('[MINI_STARS_INVOICE_FAILED]',err?.code||err?.response?.error_code||'invoice_failed');return res.status(503).json({ok:false,error:'STARS_INVOICE_FAILED',message:'Unable to create a Stars invoice.'});}});
  app.post('/api/mini/wallet/stars/status',auth,async(req,res)=>{const payload=req.body?.payload;const parsed=typeof payload==='string'&&payload.length<=128?stars.parsePayload(payload):null;if(!parsed?.miniAppId||parsed.userId!==String(req.telegramUser.id))return res.status(400).json({ok:false,error:'INVALID_STARS_INVOICE',message:'Invalid invoice.'});try{const ids=[req.telegramUser.id,String(req.telegramUser.id)];const record=await db.col('stars_payment_idempotency').findOne({userId:{$in:ids},payload,type:'telegram_stars_purchase'},{maxTimeMS:3000});if(!record)return res.json({ok:true,credited:false});const user=await getUser(req.telegramUser.id);return res.json({ok:true,credited:true,balance:Number(user?.balance||0),stars:record.stars,amount:record.bal});}catch(err){return res.status(503).json({ok:false,error:'STARS_STATUS_UNAVAILABLE',message:'Payment status temporarily unavailable.'});}});

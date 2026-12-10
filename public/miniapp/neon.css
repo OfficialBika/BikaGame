@@ -191,3 +191,27 @@ body{background:radial-gradient(ellipse at 75% 0,#3c216b55,transparent 520px),ra
 @media(max-width:800px){#crash .rocket-scene{height:clamp(252px,48vh,340px)}#crash .orbit-readout{inset:42px 7px auto;gap:4px}#crash .betting .orbit-readout,#crash .connecting .orbit-readout{inset:42px 7px 42px}#crash .rocket-multiplier{font-size:clamp(45px,13vw,70px)}#crash .orbit-multiplier-label{font-size:9px}#crash .orbit-ship{width:clamp(115px,36vw,154px)}#crash .rocket-history-inline,#crash .rocket-bet-zone{padding:9px}}
 @media(max-width:360px){#crash .rocket-scene{height:252px}#crash .rocket-head-copy small{font-size:10px}#crash .orbit-ship{width:120px}}
 @media(prefers-reduced-motion:reduce){#crash .running .orbit-stars,#crash .running .orbit-flame{animation:none}}
+
+.weekly-pass{
+  margin-top:12px;padding:16px;overflow:hidden;border-radius:20px;color:#f6f3ff;
+  border:1px solid transparent;
+  background:radial-gradient(ellipse at 96% 0%,#52427499,transparent 50%) padding-box,
+    linear-gradient(132deg,#352050,#1c1734 55%,#152a38) padding-box,
+    linear-gradient(115deg,#bd93eb,#665487 55%,#65a8af) border-box;
+  box-shadow:inset 0 1px #ffffff1f,0 5px 18px #08091350;
+}
+.weekly-head,.weekly-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.weekly-head h2{margin:0;font-size:20px;letter-spacing:-.03em}
+.weekly-head h2 span{color:#ffe190;text-shadow:0 0 12px #ffb45988}
+.weekly-head>b{padding:4px 9px;border:1px solid #d9b47370;border-radius:20px;color:#ffe0a3;background:#362b3d;font-size:12px}
+.weekly-pass>strong{display:block;margin:9px 0;color:#b5fff0;font-size:clamp(24px,6vw,32px);line-height:1.1;font-variant-numeric:tabular-nums}
+.weekly-pass small,.weekly-pass p,.weekly-actions span{font-size:12px;color:#d7cfe6}
+.weekly-track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;list-style:none;margin:12px 0 8px;padding:0}
+.weekly-track li{display:grid;place-items:center;gap:1px;padding:4px 0;border-radius:9px;background:#171529;border:1px solid #625370;color:#aaa1bd}
+.weekly-track small{font-size:10px;color:inherit}.weekly-track b{line-height:1;font-size:17px}
+.weekly-track [data-state=today]{color:#ffe2a1;border-color:#ecc47d;background:#493345}
+.weekly-track [data-state=claimed]{color:#a6ffdf;border-color:#548b82;background:#173c40}
+.weekly-track [data-state=missed]{color:#ddacbf;background:#302332}
+.weekly-pass p{margin:6px 0 12px;line-height:1.45}
+.weekly-actions button{min-height:44px;padding:8px 16px;border:0;border-radius:11px;color:#21162f;font-weight:750;background:linear-gradient(105deg,#edc8ff,#c6b7ff 65%,#ace9ed)}
+.weekly-actions button:disabled{background:#433950;color:#eee7f6}
