@@ -26,19 +26,23 @@ test('zero winners still produces a valid result post', () => {
   assert.match(posts[0], /ကံထူးရှင် မရှိပါဘူး/);
   assert.match(posts[0], /0 ယောက်/);
 });
-test('large winner lists split within limit without losing any user or rank', () => {
-  const rows = Array.from({ length: 250 }, (_, i) => ({
-    userId: String(100000 + i), name: '<&🎮>'.repeat(32), amount: 1000, payout: 85000,
-  }));
-  const posts = buildResultPosts(event, rows, 21250000, 85, date);
-  assert.ok(posts.length > 1);
-  assert.ok(posts.every(post => post.length <= 3900));
-  const combined = posts.join('\n');
-  for (const [i, row] of rows.entries()) {
-    assert.ok(combined.includes((i + 1) + '. <a href="tg://user?id=' + row.userId + '">'));
+test('only the top 10 winners appear, followed by the exact remaining count', () => {
+  for (const count of [1, 9, 10, 11, 14, 250]) {
+    const rows = Array.from({ length: count }, (_, i) => ({
+      userId: String(100000 + i), name: 'Player ' + i, amount: 1000, payout: 85000,
+    }));
+    const posts = buildResultPosts(event, rows, count * 85000, 85, date);
+    assert.equal(posts.length, 1);
+    assert.equal((posts[0].match(/tg:\/\/user\?id=/g) || []).length, Math.min(count, 10));
+    assert.ok(posts[0].includes(count + ' ယောက်'));
+    for (const [i, row] of rows.entries()) {
+      const present = posts[0].includes('tg://user?id=' + row.userId + '"');
+      assert.equal(present, i < 10);
+    }
+    if (count > 10) assert.ok(posts[0].includes('<b>+' + (count - 10) + ' And more....</b>'));
+    else assert.doesNotMatch(posts[0], /And more/);
+    assert.doesNotMatch(posts[0], /Page \d/);
   }
-  assert.match(posts[0], /Page 1\//);
-  assert.match(posts.at(-1), /ကံထူးရှင်အားလုံး ဂုဏ်ယူပါတယ်/);
 });
 test('publishing sends all result pages to channel without discussion reply', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/services/twoDService.js'), 'utf8');
