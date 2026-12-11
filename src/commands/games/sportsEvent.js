@@ -5,6 +5,7 @@ const { getBotInfo } = require('../../config/bot');
 const { replyHTML } = require('../../utils/telegram');
 const { mentionHtml } = require('../../utils/helpers');
 const { escHtml } = require('../../utils/format');
+const { parseBetWin, resultQuote } = require('../../utils/sportsEventResult');
 const { events, bets, rememberThreadMessage, parseSetEvent, parseBet, formatDate, fmt, getReplyRoot, findActiveEventByThread, createEvent, placeBet, stopEvent, settleEvent } = require('../../services/sportsEventService');
 const { treasuryPayToUser } = require('../../services/economyService');
 
@@ -74,10 +75,10 @@ function betComplete(bet, ctx, no) {
     '🍀 ကံကောင်းပါစေရှင့်....'
   ].join('\n');
 }
-function winList(r) {
+function winList(r, event, score) {
   const w=r.winners.slice().sort((a,b)=>b.potentialWin-a.potentialWin), lines=w.slice(0,10).map((b,i)=>(i+1)+'. '+(b.username?'@'+escHtml(b.username):escHtml(b.firstName||String(b.userId)))+'\n   <b>'+fmt(b.potentialWin)+' $</b>');
   if(w.length>10) lines.push('\n<b>And More +'+(w.length-10)+' ...........</b>');
-  return ['🏆 <b>BET WIN LIST</b>','━━━━━━━━━━━━━━━━',lines.join('\n\n')||'<i>No winning bets</i>','',
+  return [resultQuote(event, r.winner, score),'','🏆 <b>BET WIN LIST</b>','━━━━━━━━━━━━━━━━',lines.join('\n\n')||'<i>No winning bets</i>','',
     '📊 <b>Total BET</b> = '+r.allBets.length,
     '🟢 <b>Total Win</b> = '+r.winners.length,
     '🔴 <b>Total Lose</b> = '+r.losers.length,
@@ -105,17 +106,19 @@ module.exports = (bot) => {
     const event=await eventFromComment(ctx); if(!event) return;
     if(event.status!=='open') return replyHTML(ctx,'ℹ️ <b>Betting ပိတ်ထားပြီးသားပါ။</b>',replyOpts(ctx));
     await stopEvent(event);
-    const winnerCommands = event.teams.map(team => '<code>.betwin ' + escHtml(team.alias) + '</code>').join(' / ');
+    const winnerCommands = event.teams.map(team => '<code>.betwin ' + escHtml(team.alias) + ' score</code>').join(' / ');
     return replyHTML(ctx,'🔒 <b>BETTING CLOSED</b>\n━━━━━━━━━━━━━━━━\n🏆 '+escHtml(event.title)+'\n\nလောင်းကြေးအသစ်များကို လက်မခံတော့ပါ။\n\n⏳ <b>Owner က '+winnerCommands+' နဲ့ အနိုင်ရလဒ် သတ်မှတ်နိုင်ပါပြီ။</b>',replyOpts(ctx));
   });
 
-  bot.hears(/^\.betwin\s+([a-z0-9_-]+)\s*$/i, async ctx => {
+  bot.hears(/^\.betwin(?:\s|$)/i, async ctx => {
     if(!isOwner(ctx)) return;
     const event=await eventFromComment(ctx); if(!event) return;
     if(event.status!=='stopped') return replyHTML(ctx,'⚠️ <b>အရင် .stopbet လုပ်ပေးပါ။</b>',replyOpts(ctx));
-    const alias=String(ctx.match[1]).toLowerCase();
+    const parsed = parseBetWin(ctx.message?.text);
+    if (!parsed) return replyHTML(ctx, '❌ <b>Result format မမှန်ပါ။</b>\n<code>.betwin alias 2-4</code>\n<code>.betwin draw 2-2</code>', replyOpts(ctx));
+    const { alias, score } = parsed;
     if(!event.teams.some(t=>t.alias===alias)) return replyHTML(ctx,'❌ <b>Winner alias မမှန်ပါ။</b>',replyOpts(ctx));
-    try { const result=await settleEvent(event,alias,treasuryPayToUser); return replyHTML(ctx,winList(result),replyOpts(ctx)); }
+    try { const result=await settleEvent(event,alias,treasuryPayToUser); return replyHTML(ctx,winList(result,event,score),replyOpts(ctx)); }
     catch(err) { return replyHTML(ctx,'⚠️ <b>Settlement Failed</b>\n<code>'+escHtml(err?.message||err)+'</code>',replyOpts(ctx)); }
   });
 
