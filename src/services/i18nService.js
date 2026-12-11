@@ -387,12 +387,18 @@ const PHRASES = {
 };
 function translateText(language, text) {
   const lang = normalizeLanguage(language) || DEFAULT_LANGUAGE;
-  let result = String(text ?? '');
-  for (const phrase of Object.keys(PHRASES).sort((a, b) => b.length - a.length)) {
-    const translated = PHRASES[phrase][lang] || PHRASES[phrase].en;
-    if (translated && translated !== phrase) result = result.split(phrase).join(translated);
-  }
-  return result;
+  const phrases = Object.keys(PHRASES).sort((a, b) => b.length - a.length);
+  // User profile links are identity data, not translatable message copy.
+  return String(text ?? '').split(/(<a\s+[^>]*href=["']tg:\/\/user\?id=\d+["'][^>]*>[\s\S]*?<\/a>)/gi)
+    .map(part => {
+      if (/^<a\s/i.test(part) && /tg:\/\/user\?id=\d+/.test(part)) return part;
+      let result = part;
+      for (const phrase of phrases) {
+        const translated = PHRASES[phrase][lang] || PHRASES[phrase].en;
+        if (translated && translated !== phrase) result = result.split(phrase).join(translated);
+      }
+      return result;
+    }).join('');
 }
 function translateCachedText(userId, text) {
   const entry = userId == null ? null : languageCache.get(String(userId));
