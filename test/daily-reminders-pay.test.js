@@ -58,7 +58,7 @@ test('concurrent reminder workers reserve once per user per day and allow next d
   };
   const deliveries = [];
   const bot = { telegram: { sendMessage: async (...args) => deliveries.push(args) } };
-  const opts = { collection, now: () => clock, pause: async () => {}, localize: async (_, text) => text };
+  const opts = { collection, now: () => clock, pause: async () => {} };
   const run = () => reminders.runOnce(bot, 'https://example.com/miniapp', opts);
   await Promise.all([run(), run()]);
   await run();
@@ -80,4 +80,57 @@ test('balance keyboard has only URL buttons and retains its original recipient d
   assert.match(keyboard, /wallet\.walletId/);
   assert.match(keyboard, /start=buybal/);
   assert.match(source, /href=.*Pay Bal/);
+});
+
+test('weekly reminders fully localize message and button in all nine saved languages', () => {
+  const { LANGUAGES } = require('../src/services/i18nService');
+  const today = 100;
+  const pass = { start: today, end: today + 7 };
+  const url = 'https://example.com/miniapp';
+  const expected = {
+    my: ['နေ့စဉ်ဆုငွေ', 'Bika Game App ဖွင့်ရန်'],
+    en: ['Daily reward', 'Open Bika Game App'],
+    cn: ['每日奖励', '打开 Bika 游戏'],
+    jp: ['毎日の報酬', 'Bika ゲームを開く'],
+    kr: ['일일 보상', 'Bika 게임 열기'],
+    fr: ['Récompense quotidienne', 'Ouvrir Bika Game'],
+    ru: ['Ежедневная награда', 'Открыть Bika Game'],
+    hi: ['दैनिक इनाम', 'Bika गेम खोलें'],
+    ar: ['المكافأة اليومية', 'افتح لعبة Bika'],
+  };
+  const messages = [];
+  for (const { code } of LANGUAGES) {
+    const result = reminders.reminderMessage(pass, today, url, code);
+    const button = result.options.reply_markup.inline_keyboard[0][0];
+    assert.ok(result.text.includes(expected[code][0]), code);
+    assert.equal(button.text, '🎮 ' + expected[code][1]);
+    assert.equal(button.style, 'success');
+    assert.equal(button.web_app.url, url);
+    assert.ok(result.text.includes('600,000 Bal'));
+    messages.push(result.text);
+  }
+  assert.equal(new Set(messages).size, 9);
+  assert.deepEqual(reminders.reminderMessage(pass, today, url, 'invalid'), reminders.reminderMessage(pass, today, url, 'en'));
+});
+
+test('worker uses the current saved user language without cached translations', async () => {
+  const clock = Date.parse('2026-12-10T17:30:00Z');
+  const today = weekly.dayNumber(clock);
+  const user = { _id: 'a', userId: 42, language: 'jp', weeklyPass: { start: today, end: today + 7 } };
+  const collection = {
+    find(_, options) {
+      assert.equal(options.projection.language, 1);
+      return { async *[Symbol.asyncIterator]() { yield user; }, async close() {} };
+    },
+    async updateOne() { return { modifiedCount: 1 }; },
+  };
+  const deliveries = [];
+  const bot = { telegram: { sendMessage: async (...args) => deliveries.push(args) } };
+  const opts = { collection, now: () => clock, pause: async () => {} };
+  await reminders.runOnce(bot, 'https://example.com/miniapp', opts);
+  assert.ok(deliveries[0][1].includes('毎日の報酬'));
+  assert.equal(deliveries[0][2].reply_markup.inline_keyboard[0][0].text, '🎮 Bika ゲームを開く');
+  user.language = 'fr';
+  await reminders.runOnce(bot, 'https://example.com/miniapp', opts);
+  assert.ok(deliveries[1][1].includes('Récompense quotidienne'));
 });
