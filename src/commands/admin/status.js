@@ -68,14 +68,7 @@ function userName(user) {
   return full || user?.username || `User ${user?.userId || user?._id || 'unknown'}`;
 }
 
-function userLink(user) {
-  const id = user?.userId;
-  const name = escHtml(userName(user));
-
-  if (!id) return name;
-
-  return `<a href="tg://user?id=${id}">${name}</a>`;
-}
+function userLink(user) { return require('../../utils/helpers').userDocLabelHtml(user); }
 
 function groupLink(group) {
   const title = escHtml(group?.title || `Group ${group?.groupId || 'unknown'}`);

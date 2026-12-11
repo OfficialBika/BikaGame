@@ -95,6 +95,7 @@ function buildFallbackHtml(list, updatedAt) {
     '🏆 <b>BIKA Daily Mines Tournament</b>\n' +
     `📅 <b>${yangonDayKey(updatedAt)}</b> • Group Ranking\n` +
     '━━━━━━━━━━━━━━━━\n' +
+    list.map((row, index) => `${rankLabel(index)} ${playerHtml(row)} — <b>${fmt(row.score || 0)}</b> ${COIN}`).join('\n') + '\n━━━━━━━━━━━━━━━━\n' +
     `<pre>${h(tableLines.join('\n'))}</pre>\n` +
     '━━━━━━━━━━━━━━━━\n' +
     `🕒 ${formatYangon(updatedAt)} (Yangon Time)`

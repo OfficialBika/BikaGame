@@ -273,7 +273,7 @@ function ownerAlertText(order) {
     `Order ID: <code>${h(order.orderId)}</code>\n` +
     `Receipt: <code>${h(order.receipt)}</code>\n` +
     `Seller ID: <code>${h(order.sellerId)}</code>\n` +
-    `Seller: <b>${h(order.sellerName || '-')}</b> ${h(username)}\n` +
+    `Seller: ${require('../../utils/helpers').mentionHtml({userId:order.sellerId,name:order.sellerName,username:order.sellerUsername})} ${h(username)}\n` +
     `Bot: <b>${h(order.botName)}</b>\n` +
     `Rarity: <b>${h(order.rarityLabel)}</b>\n` +
     `Gift Link: ${h(order.giftLink)}\n` +

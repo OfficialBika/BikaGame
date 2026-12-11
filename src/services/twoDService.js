@@ -102,10 +102,7 @@ async function validateCustomEmojis(bot) {
     logger.warn('2D custom emoji validation failed; trying configured IDs directly: ' + (err && err.message ? err.message : err));
   }
 }
-function mention(user) {
-  const name = escHtml(user.firstName || user.first_name || user.username || 'Player');
-  return '<a href="tg://user?id=' + Number(user.userId || user.id) + '">' + name + '</a>';
-}
+function mention(user) { return require('../utils/helpers').mentionHtml(user); }
 function parseDateInput(value) {
   const m = String(value || '').trim().match(/^(\d{1,2})[\\/.-](\d{1,2})[\\/.-](\d{4})$/);
   if (!m) return null;
@@ -682,12 +679,12 @@ async function myBet(ctx) {
 }
 async function winners(e, number) {
   const rows = await positions().find({ eventId: e.eventId, number: number }).sort({ totalAmount: -1, userId: 1 }).toArray();
-  return rows.map(function (x) { return { userId: x.userId, name: x.firstName || x.username || 'Player', amount: Number(x.totalAmount), payout: Number(x.totalAmount) * PAYOUT }; });
+  return rows.map(function (x) { return { userId: x.userId, name: [x.firstName, x.lastName].filter(Boolean).join(' ') || x.username || 'Player', amount: Number(x.totalAmount), payout: Number(x.totalAmount) * PAYOUT }; });
 }
 function winnerText(rows) {
   if (!rows.length) return emoji('WIN', '🏆', true) + ' <b>ကံထူးရှင်များ</b>\n━━━━━━━━━━━━━━━━━━\nဒီအကြိမ်မှာ ကံထူးရှင် တစ်ယောက်မှ မရှိပါဘူးရှင့်။';
   const top = rows.slice(0, 10);
-  const lines = top.map(function (x, i) { return (i + 1) + '. <a href="tg://user?id=' + x.userId + '">' + escHtml(x.name) + '</a> — <b>' + fmt(x.amount) + '</b> × ' + PAYOUT + ' = <b>' + fmt(x.payout) + '</b>'; });
+  const lines = top.map(function (x, i) { return (i + 1) + '. ' + mention(x) + ' — <b>' + fmt(x.amount) + '</b> × ' + PAYOUT + ' = <b>' + fmt(x.payout) + '</b>'; });
   if (rows.length > 10) lines.push('', '➕ <b>And More ' + (rows.length - 10) + '+....</b>');
   return emoji('WIN', '🏆', true) + ' <b>BIKA 2D ကံထူးရှင်များ</b>\n━━━━━━━━━━━━━━━━━━\n' + lines.join('\n') + '\n\n' + emoji('LUCKY', '🍀', true) + ' ကံထူးရှင်အားလုံး ဂုဏ်ယူပါတယ်';
 }

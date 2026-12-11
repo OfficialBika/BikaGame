@@ -1,7 +1,23 @@
 function isGroupChat(ctx){ const t=ctx.chat?.type; return t==='group'||t==='supergroup'; }
-function fullNameFromTg(tg){ return [tg?.first_name,tg?.last_name].filter(Boolean).join(' ').trim() || tg?.username || 'User'; }
-function mentionHtml(tg){ const { escHtml } = require('./format'); const name=fullNameFromTg(tg); return tg?.id ? `<a href="tg://user?id=${tg.id}">${escHtml(name)}</a>` : `<b>${escHtml(name)}</b>`; }
-function userDocLabelHtml(u){ const { escHtml } = require('./format'); const name=[u?.firstName,u?.lastName].filter(Boolean).join(' ').trim() || u?.username || 'User'; return u?.userId ? `<a href="tg://user?id=${u.userId}">${escHtml(name)}</a>` : `<b>${escHtml(name)}</b>`; }
+function telegramUserId(user) {
+  for (const value of [user?.userId, user?.id, user?.tgId]) {
+    const id = String(value ?? '').trim();
+    if (/^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id))) return id;
+  }
+  return null;
+}
+function fullNameFromTg(user) {
+  const name = [user?.first_name || user?.firstName, user?.last_name || user?.lastName]
+    .map(value => String(value ?? '').trim()).filter(Boolean).join(' ');
+  return name || String(user?.name || user?.username || '').trim() || 'User';
+}
+function mentionHtml(user) {
+  const { escHtml } = require('./format');
+  const id = telegramUserId(user);
+  const name = escHtml(fullNameFromTg(user));
+  return id ? '<a href="tg://user?id=' + id + '">' + name + '</a>' : '<b>' + name + '</b>';
+}
+function userDocLabelHtml(user) { return mentionHtml(user); }
 function parseAmount(text){ const parts=String(text||'').trim().split(/\s+/); for(let i=1;i<parts.length;i++){ const t=parts[i].replace(/,/g,''); if(/^\d+(\.\d+)?$/.test(t)) return Number(t); } return null; }
 function parseMentionUsername(text){ const p=String(text||'').split(/\s+/).find(x=>x.startsWith('@')&&x.length>1); return p?p.slice(1).toLowerCase():null; }
 function randInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }

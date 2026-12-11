@@ -9,7 +9,7 @@ const escape=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace
 const safeText=(v,n=160)=>Array.from(String(v??'')).slice(0,n).join('');
 const fmt=v=>Number.isFinite(Number(v))&&v!=null?Number(v).toLocaleString('en-US'):'—';
 function userSnapshot(u){return {userId:String(u?.userId??''),firstName:safeText(u?.firstName),lastName:safeText(u?.lastName),username:safeText(u?.username,64),walletId:safeText(u?.walletId,64),balance:Number(u?.balance??0)};}
-function mention(u,id){const uid=String(u?.userId||id||'');const name=escape([u?.firstName,u?.lastName].filter(Boolean).join(' ').trim()||u?.username||'BIKA User');return /^\d{1,16}$/.test(uid)?'<a href="tg://user?id='+uid+'">'+name+'</a>':name;}
+function mention(u,id){return require('../utils/helpers').userDocLabelHtml({...u,userId:u?.userId||id});}
 function userLines(label,u,id,wallet){
   const uid=String(u?.userId||id||'');
   return ['<b>'+label+':</b> '+mention(u,uid),'User ID: <code>'+escape(uid||'—')+'</code>','Username: '+escape(u?.username?'@'+u.username:'—'),'Wallet: <code>'+escape(wallet||u?.walletId||'—')+'</code>','Balance after: <b>'+fmt(u?.balance)+' '+escape(COIN)+'</b>'];
