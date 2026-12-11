@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { maintenanceEnabledFromValue, maintenanceCommandAction, isConfiguredOwnerId, maintenanceActionAllowed, maintenanceCallbackAllowed } from '../tgcloud/lib/maintenancePolicy.js';
+
+assert.equal(maintenanceEnabledFromValue(null), false, 'missing setting defaults OFF');
+assert.equal(maintenanceEnabledFromValue(false), false, 'explicit false means OFF');
+assert.equal(maintenanceEnabledFromValue({ enabled: false }), false, 'persisted OFF record stays OFF');
+assert.equal(maintenanceEnabledFromValue(true), true, 'legacy true means ON');
+assert.equal(maintenanceEnabledFromValue({ enabled: true }), true, 'persisted ON record means ON');
+assert.equal(maintenanceEnabledFromValue({ unexpected: 'corrupt' }), true, 'corrupt non-null state fails closed');
+assert.deepEqual(maintenanceCommandAction('off'), { action: 'on', legacy: true }, '/off must enable maintenance for main parity');
+assert.deepEqual(maintenanceCommandAction('on'), { action: 'off', legacy: true }, '/on must disable maintenance for main parity');
+assert.equal(maintenanceCommandAction('help'), null);
+assert.equal(isConfiguredOwnerId(12345, 12345), true);
+assert.equal(isConfiguredOwnerId('12345', 12345), true);
+assert.equal(isConfiguredOwnerId(12345, 0), false, 'unset owner must fail closed');
+assert.equal(isConfiguredOwnerId(12345, 'not-an-id'), false);
+assert.equal(maintenanceActionAllowed('crashCashout'), true, 'existing Crash stake can be cashed out during maintenance');
+assert.equal(maintenanceActionAllowed('blackjackStand'), true, 'existing Blackjack round can settle during maintenance');
+assert.equal(maintenanceActionAllowed('walletTransfer'), false, 'new transfers are blocked during maintenance');
+assert.equal(maintenanceActionAllowed('slotSpin'), false, 'new wagers are blocked during maintenance');
+assert.equal(maintenanceCallbackAllowed('mines:cashout'), true);
+assert.equal(maintenanceCallbackAllowed('shan:stay:room-1'), true);
+assert.equal(maintenanceCallbackAllowed('dice:cancel:challenge-1'), true);
+assert.equal(maintenanceCallbackAllowed('dice:accept:challenge-1'), false, 'maintenance must not start new Dice wagers');
+assert.equal(maintenanceCallbackAllowed('dice:resume:challenge-1'), true, 'saved Dice roll settlement must be retryable during maintenance');
+assert.equal(maintenanceCallbackAllowed('gift:cancel:gift-1'), true, 'pending gift can be cancelled during maintenance');
+assert.equal(maintenanceCallbackAllowed('gift:confirm:gift-1'), false, 'maintenance blocks new gift transfers');
+console.log('Maintenance policy tests passed (default OFF, explicit OFF, ON, corrupt-state fail-closed, legacy command semantics, owner fail-closed).');

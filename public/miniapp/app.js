@@ -1,7 +1,7 @@
 (() => {
   const tg = window.Telegram?.WebApp,
     initData = tg?.initData || '',
-    CORE = '/miniapp/app-core.js?v=20261207-orbit1',
+    CORE = '/app-core.js?v=20261207-orbit1',
     esc = (v) =>
       String(v ?? '').replace(/[&<>\"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[m]),
     usr = () => tg?.initDataUnsafe?.user || {},
@@ -104,6 +104,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       noteCount = document.getElementById('transferNoteCount'),
       status = document.getElementById('transferStatus'),
       balanceEl = document.getElementById('transferBalance');
+    let transferAttempt = null;
     let target = null,
       timer = null,
       currentBalance = null, submitting = false;
@@ -111,7 +112,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     const hasNote = () => Boolean(note.value.trim().replace(/[\p{White_Space}\p{Default_Ignorable_Code_Point}]/gu,''));
     function updateConfirm(){const count=Array.from(note.value).length;noteCount.textContent=`${count} / 200`;note.setAttribute('aria-invalid',String(!hasNote()||count>200));confirmButton.disabled=submitting||!hasNote()||count>200;}
     async function lookup() {
-      const value = wid.value.trim().toUpperCase();
+      const value = wid.value.trim();
       target = null;
       preview.innerHTML = '';
       status.textContent = '';
@@ -120,7 +121,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       timer = setTimeout(async () => {
         try {
           const d = await api('/api/mini/wallet/lookup', { walletId: value });
-          if (value !== wid.value.trim().toUpperCase()) return;
+          if (value !== wid.value.trim()) return;
           target = d.wallet;
           const name =
             [target.firstName, target.lastName].filter(Boolean).join(' ') || target.username || 'Bika Player';
@@ -135,7 +136,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
             esc(target.username ? '@' + target.username : 'Bika Player') +
             '</small></div>';
         } catch (e) {
-          if (value !== wid.value.trim().toUpperCase()) return;
+          if (value !== wid.value.trim()) return;
           target = null;
           preview.innerHTML = '<div class="recipient-error">' + esc(e.message) + '</div>';
         }
@@ -146,9 +147,9 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     updateConfirm();
     document.getElementById('transferCancel').onclick = closePage;
     document.getElementById('transferConfirm').onclick = async () => {
-      const value = wid.value.trim().toUpperCase(),
+      const value = wid.value.trim(),
         amt = Number(amount.value);
-      if (!target || String(target.walletId || '').toUpperCase() !== value)
+      if (!target || String(target.walletId || '').toLowerCase() !== value.toLowerCase())
         return (status.textContent = 'Valid recipient Wallet ID ကိုရွေးပါ။');
       if (!Number.isSafeInteger(amt) || amt <= 0) return (status.textContent = 'Transfer amount ထည့်ပါ။');
       if (currentBalance !== null && amt > currentBalance) return (status.textContent = 'Balance မလုံလောက်ပါ။');
@@ -161,7 +162,9 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       wid.disabled = amount.disabled = note.disabled = true;
       status.textContent = 'Processing transfer…';
       try {
-        const d = await api('/api/mini/wallet/transfer', { walletId: target.walletId, amount: amt, note: memo });
+        const signature = JSON.stringify([target.walletId, amt, memo]);
+        if (transferAttempt?.signature !== signature) transferAttempt = { signature, id: crypto.randomUUID() };
+        const d = await api('/api/mini/wallet/transfer', { walletId: target.walletId, amount: amt, note: memo, requestId: transferAttempt.id });
         currentBalance = Number(d.senderBalance ?? currentBalance - amt);
         setBalance(currentBalance);
         balanceEl.textContent = currentBalance.toLocaleString();
@@ -360,9 +363,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
   async function music() {
     if (!initData) return;
     const headers = { 'X-Telegram-Init-Data': initData };
-    const response = await fetch('/api/mini/background-music', { headers });
-    if (!response.ok) return;
-    const track = await response.json();
+    const track = await api('/api/mini/background-music');
     if (!track.enabled) return;
     const audio = new Audio();
     audio.id = 'bikaBackgroundMusic';
@@ -400,45 +401,21 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
   }
   function settings(){openPage(miniTranslate('Settings'),'<div class="bnp-kicker">BIKA PREFERENCES</div><h2 class="bnp-heading">Language</h2><section class="bnp-card wallet-card"><label class="wallet-label" for="miniLanguage">DISPLAY LANGUAGE</label><select id="miniLanguage" class="wallet-input"><option value="my">🇲🇲 မြန်မာ</option><option value="en">🇬🇧 English</option><option value="cn">🇨🇳 中文</option><option value="jp">🇯🇵 日本語</option><option value="kr">🇰🇷 한국어</option><option value="fr">🇫🇷 Français</option><option value="ru">🇷🇺 Русский</option><option value="hi">🇮🇳 हिन्दी</option><option value="ar">🇸🇦 العربية</option></select><div id="miniLanguageStatus" class="wallet-status"></div></section>');const select=document.getElementById('miniLanguage'),status=document.getElementById('miniLanguageStatus');select.value=currentLocale;select.onchange=async()=>{select.disabled=true;status.textContent='Saving…';try{await api('/api/mini/language',{language:select.value});currentLocale=select.value;window.bikaSetLocale(currentLocale);status.textContent=miniTranslate('Language saved',currentLocale);toast(status.textContent)}catch(e){status.textContent=e.message}finally{select.disabled=false}}}
 
-  let adSDK, entryAttempted=false;
-  function loadAds(){
-    if(window.Adsgram)return Promise.resolve(window.Adsgram);
-    if(!adSDK)adSDK=new Promise((resolve,reject)=>{
-      const s=document.createElement('script');s.src='https://sad.adsgram.ai/js/sad.min.js';s.async=true;
-      const timeout=setTimeout(()=>{s.remove();reject(new Error('Ad service unavailable'));},8000);
-      s.onload=()=>{clearTimeout(timeout);window.Adsgram?resolve(window.Adsgram):reject(new Error('Ad SDK unavailable'));};
-      s.onerror=()=>{clearTimeout(timeout);s.remove();reject(new Error('Ad service unavailable'));};document.head.appendChild(s);
-    }).catch(e=>{adSDK=null;throw e;});
-    return adSDK;
-  }
-  async function entryAd(){
-    if(entryAttempted)return;entryAttempted=true;
-    const d=await api('/api/mini/daily/status');
-    if(!d.entryBlock||document.body.dataset.bikaGame!=='home'||document.getElementById('bikaNavPage')?.classList.contains('open'))return;
-    const sdk=await loadAds();
-    if(document.body.dataset.bikaGame!=='home'||document.getElementById('bikaNavPage')?.classList.contains('open'))return;
-    await sdk.init({blockId:d.entryBlock}).show();
-  }
   async function daily(){
-    openPage('Daily Bonus','<div class="bnp-kicker">BIKA REWARDS</div><h2 class="bnp-heading">Daily Bonus</h2><section class="bnp-card daily-neon-card"><div class="daily-prize-banner"><span>DAILY REWARDS</span><strong>Spin &amp; Collect</strong><small>Up to 330,000 Bal per day</small></div><div class="daily-wheel-wrap"><div class="daily-disc" id="dailyDisc"></div><div class="daily-hub"><span>★</span><small>BIKA</small></div><div class="daily-pointer"></div></div><div class="daily-result" id="dailyResult" role="status" aria-live="polite">Loading rewards…</div><div class="daily-actions"><button class="bnp-action" id="dailyFree" disabled>FREE SPIN · 0/1</button><button class="bnp-action secondary" id="dailyAd" disabled>WATCH AD · 0/3</button><button class="bnp-action secondary" id="dailyRefresh">CHECK REWARD STATUS</button></div><p class="daily-meta">Free: 5,000–30,000 Bal · Ads: 20,000–100,000 Bal<br>Resets at midnight Myanmar time.</p></section>');
-    const disc=document.getElementById('dailyDisc'),free=document.getElementById('dailyFree'),ad=document.getElementById('dailyAd'),result=document.getElementById('dailyResult'),refresh=document.getElementById('dailyRefresh');
+    openPage('Daily Bonus','<div class="bnp-kicker">BIKA REWARDS</div><h2 class="bnp-heading">Daily Bonus</h2><section class="bnp-card daily-neon-card"><div class="daily-prize-banner"><span>DAILY REWARDS</span><strong>Spin &amp; Collect</strong><small>Up to 30,000 Bal per day</small></div><div class="daily-wheel-wrap"><div class="daily-disc" id="dailyDisc"></div><div class="daily-hub"><span>★</span><small>BIKA</small></div><div class="daily-pointer"></div></div><div class="daily-result" id="dailyResult" role="status" aria-live="polite">Loading rewards…</div><div class="daily-actions"><button class="bnp-action" id="dailyFree" disabled>FREE SPIN · 0/1</button><button class="bnp-action secondary" id="dailyRefresh">CHECK REWARD STATUS</button></div><p class="daily-meta">Free: 5,000–30,000 Bal<br>Resets at midnight Myanmar time.</p></section>');
+    const disc=document.getElementById('dailyDisc'),free=document.getElementById('dailyFree'),result=document.getElementById('dailyResult'),refresh=document.getElementById('dailyRefresh');
     let d,busy=false,rotation=0;
-    const freeValues=[5000,10000,15000,20000,25000,30000],adValues=[20000,40000,60000,80000,100000];
+    const freeValues=[5000,10000,15000,20000,25000,30000];
     function labels(values){disc.replaceChildren();disc.dataset.segments=String(values.length);values.forEach((v,i)=>{const el=document.createElement('span');el.style.setProperty('--angle',i*360/values.length+'deg');const label=document.createElement('b');label.textContent=v/1000+'K';el.append(label);disc.append(el);});}
     labels(freeValues);
-    function render(){free.textContent='FREE SPIN · '+(d?.freeAvailable?1:0)+'/1';ad.textContent=d?.rewardBlock?'WATCH AD · '+(d.adRemaining||0)+'/3':'ADS NOT AVAILABLE';free.disabled=busy||!d?.freeAvailable;ad.disabled=busy||!d?.rewardBlock||!!d.freeAvailable||!d.adRemaining||!!d.pending||!!d.cooldown;refresh.disabled=busy;}
+    function render(){free.textContent='FREE SPIN · '+(d?.freeAvailable?1:0)+'/1';free.disabled=busy||!d?.freeAvailable;refresh.disabled=busy;}
     async function status(){d=await api('/api/mini/daily/status');if(!result.isConnected)return;render();if(d.balance!=null)setBalance(d.balance);}
     async function animate(amount,values){labels(values);const index=values.indexOf(amount);const target=(360-index*360/values.length)%360;rotation+=1440+(target-rotation%360+360)%360;disc.style.transform='rotate('+rotation+'deg)';await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:2850));}
     async function run(task){if(busy)return;busy=true;render();try{await task();}catch(e){if(result.isConnected)result.textContent=e.message;}finally{busy=false;try{await status();}catch(e){if(result.isConnected)result.textContent=e.message;}render();}}
     free.onclick=()=>run(async()=>{result.textContent='Spinning…';const x=await api('/api/mini/daily/free');await animate(x.amount,freeValues);if(!result.isConnected)return;setBalance(x.balance);result.textContent='+'+Number(x.amount).toLocaleString()+' Bal · Reward received!';});
-    ad.onclick=()=>run(async()=>{const sdk=await loadAds(),block=d.rewardBlock,controller=sdk.init({blockId:block});const started=await api('/api/mini/daily/ad/start');result.textContent='Watch the ad to receive your reward.';
-      try{await controller.show();}catch(e){result.textContent='Ad closed or unavailable. No client reward issued; check status.';return;}
-      result.textContent='Waiting for reward confirmation…';
-      for(let i=0;i<12&&result.isConnected;i++){const x=await api('/api/mini/daily/status');d=x;if(x.lastReward?.claimId===started.claimId){await animate(x.lastReward.amount,adValues);if(result.isConnected){setBalance(x.balance);result.textContent='+'+Number(x.lastReward.amount).toLocaleString()+' Bal · Reward received!';}return;}await new Promise(resolve=>setTimeout(resolve,1500));}
-      if(result.isConnected)result.textContent='Confirmation pending. Check reward status shortly.';
-    });
-    refresh.onclick=()=>run(async()=>{await status();result.textContent=d.pending?'Waiting for AdsGram confirmation.':d.lastReward?'Latest ad reward: +'+Number(d.lastReward.amount).toLocaleString()+' Bal':'Rewards updated.';});
-    try{await status();result.textContent=d.pending?'Waiting for AdsGram confirmation.':'Choose your daily reward.';}catch(e){result.textContent=e.message;}
+    refresh.onclick=()=>run(async()=>{await status();result.textContent='Rewards updated.';});
+    try { await status(); result.textContent=d.freeAvailable?'Spin for your daily bonus.':'Daily bonus collected.'; }
+    catch(error){result.textContent=error.message;}
   }
   function setupWeeklyPass() {
     const button = document.getElementById('weeklyAction');
@@ -546,7 +523,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       else if (start === 'pay') transfer();
     }
     finishSplash();
-    if (initData && !getStartParam()) entryAd().catch(()=>{});
+
   }
   const script = document.createElement('script');
   script.src = CORE;

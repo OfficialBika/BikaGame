@@ -185,28 +185,52 @@ function setPlayer(user = {}) { const name = displayName(user); setText('playerN
 function escapeHtml(v) { return String(v ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'); }
 function shortTime(ms) { const d = ms ? new Date(ms) : new Date(); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 
+const endpoints = Object.freeze({
+  "/api/mini/background-music": "backgroundMusic",
+  "/api/mini/config": "getConfig",
+  "/api/mini/crash/bet": "crashBet",
+  "/api/mini/crash/cashout": "crashCashout",
+  "/api/mini/crash/status": "crashStatus",
+  "/api/mini/daily/free": "dailyFree",
+  "/api/mini/daily/status": "dailyStatus",
+  "/api/mini/history": "history",
+  "/api/mini/language": "language",
+  "/api/mini/me": "me",
+  "/api/mini/mines/cashout": "minesCashout",
+  "/api/mini/mines/open": "minesOpen",
+  "/api/mini/mines/start": "minesStart",
+  "/api/mini/mines/status": "minesStatus",
+  "/api/mini/plinko/drop": "plinkoDrop",
+  "/api/mini/slot/spin": "slotSpin",
+  "/api/mini/wallet": "wallet",
+  "/api/mini/wallet/lookup": "walletLookup",
+  "/api/mini/wallet/stars/invoice": "miniStarsInvoice",
+  "/api/mini/wallet/stars/packages": "starsPackages",
+  "/api/mini/wallet/stars/status": "starsStatus",
+  "/api/mini/wallet/transfer": "walletTransfer",
+  "/api/mini/wallet/transfers": "walletTransfers",
+  "/api/mini/weekly/claim": "weeklyClaim",
+  "/api/mini/weekly/invoice": "weeklyInvoice",
+  "/api/mini/weekly/status": "weeklyStatus",
+  "/api/mini/wheel/daily-spin": "wheelDailySpin",
+  "/api/mini/wheel/daily-status": "wheelDailyStatus",
+  "/api/mini/wheel/spin": "wheelSpin"
+});
 async function api(path, body = {}) {
-  if (sessionError) throw new Error(sessionError);
-  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData }, body: JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    sessionError = data.message || 'Please reopen the Mini App from Telegram.';
-    setText('notTelegram', sessionError);
-    $('notTelegram')?.classList.remove('hidden');
-    clearInterval(pollTimer);
-    clearTimeout(minesExpiryTimer);
-    stopRocketRaf();
-    rocketVisual?.setActive(false);
-    wheel3D?.setActive(false);
-  }
-  if (!res.ok || data.ok === false) { const err = new Error(data.message || data.error || 'Request failed'); err.payload = data; throw err; }
-  return data;
+  const name = endpoints[path];
+  const service = window.Telegram?.WebApp?.Serverless;
+  if (!service || !name) throw new Error('Open this feature in an updated Telegram app.');
+  const input = { ...body };
+  if (!input.requestId) input.requestId = crypto.randomUUID();
+  return new Promise((resolve,reject) => service.call(name, input, (error, result) => {
+    if (error) reject(error);
+    else if (result?.ok === false) reject(new Error(result.message || result.error || 'Request failed'));
+    else resolve(result);
+  }));
 }
 
 async function loadConfig() {
-  const res = await fetch('/api/mini/config', { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Game setup failed (HTTP ${res.status})`);
-  config = await res.json().catch(() => null);
+  config = await api('/api/mini/config');
   if (!config?.slot || !config?.crash || !config?.plinko || !config?.wheel || !config?.mines) {
     throw new Error('Game setup returned incomplete configuration');
   }
@@ -467,8 +491,8 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { stopPolling(); stopRocketRaf(); rocketVisual?.setActive(false); wheel3D?.setActive(false); });
 window.addEventListener('pageshow', event => { if (event.persisted && pollingEnabled && !sessionError) startPolling(); });
 
-async function placeCrashBet() { const btn = $('crashStartBtn'); setBusy(btn, true, 'Joining...'); try { renderRocket(await api('/api/mini/crash/bet', { bet: $('crashBet')?.value })); AudioFX.sfx('bet'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = !(liveRound?.state === 'betting') || !!liveRound?.me?.inRound; } }
-async function cashoutCrash() { const btn = $('cashoutBtn'); setBusy(btn, true, 'Cash Out...'); try { const data = await api('/api/mini/crash/cashout'); setBalance(data.balance); renderRocket(data); setHTML('crashResult', `🎉 Cash Out: <b>${fmt(data.payout)} ${coin()}</b> at <b>x${Number(data.effectiveMultiplier || 0).toFixed(2)}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = !(liveRound?.state === 'running' && liveRound?.me?.canCashout); } }
+async function placeCrashBet() { const btn = $('crashStartBtn'); setBusy(btn, true, 'Joining...'); try { renderRocket(await api('/api/mini/crash/bet', { roundId:liveRound?.id, bet: $('crashBet')?.value })); AudioFX.sfx('bet'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); AudioFX.sfx('error'); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = !(liveRound?.state === 'betting') || !!liveRound?.me?.inRound; } }
+async function cashoutCrash() { const btn = $('cashoutBtn'); setBusy(btn, true, 'Cash Out...'); try { const data = await api('/api/mini/crash/cashout', { roundId:liveRound?.id }); setBalance(data.balance); renderRocket(data); setHTML('crashResult', `🎉 Cash Out: <b>${fmt(data.payout)} ${coin()}</b> at <b>x${Number(data.effectiveMultiplier || 0).toFixed(2)}</b>`); AudioFX.sfx('cashout'); refreshAllVisibleHistory(); tg?.HapticFeedback?.notificationOccurred?.('success'); } catch (err) { setHTML('crashResult', `<span class="lose">${escapeHtml(err.message)}</span>`); tg?.HapticFeedback?.notificationOccurred?.('error'); } finally { setBusy(btn, false); if (btn) btn.disabled = !(liveRound?.state === 'running' && liveRound?.me?.canCashout); } }
 
 function setSlotReels(reels = ['?', '?', '?']) { ['slotReelA','slotReelB','slotReelC'].forEach((id, i) => setText(id, String(reels[i] || '?') === '7' ? '7️⃣' : String(reels[i] || '?'))); }
 function startSlotAnimation() {
@@ -680,7 +704,7 @@ async function loadWheel3D() {
     wheel3DReady = Promise.resolve(null);
     return wheel3DReady;
   }
-  wheel3DReady = import('/miniapp/wheel-three-v1.js?v=20261206-ui1')
+  wheel3DReady = import('/wheel-three-v1.js?v=20261206-ui1')
     .then((mod) => mod.createBikaWheel3D($('wheelDisk'), config?.wheel?.segments || []))
     .then((instance) => {
       if (!instance) throw new Error('Three.js wheel did not initialize');

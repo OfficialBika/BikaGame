@@ -1,0 +1,64 @@
+import { EndpointError } from 'sdk';
+import { getSetting, setSetting } from './economy.js';
+import { SERVERLESS_OWNER_TELEGRAM_ID } from './config.js';
+import { maintenanceEnabledFromValue, maintenanceCommandAction, isConfiguredOwnerId, maintenanceActionAllowed } from './maintenancePolicy.js';
+export { maintenanceCommandAction };
+
+const KEY = 'maintenance_mode';
+
+function configuredOwnerId() {
+  const value = Number(SERVERLESS_OWNER_TELEGRAM_ID);
+  return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+}
+
+export function isConfiguredOwner(userId) {
+  const ownerId = configuredOwnerId();
+  return isConfiguredOwnerId(userId, ownerId);
+}
+
+export async function getMaintenanceMode() {
+  const value = await getSetting(KEY, false);
+  const enabled = maintenanceEnabledFromValue(value);
+  const metadata = value && typeof value === 'object' ? value : {};
+  return {
+    enabled,
+    updatedAt: metadata.updatedAt || null,
+    updatedBy: metadata.updatedBy || null,
+  };
+}
+
+export async function setMaintenanceMode(actorUserId, enabled) {
+  const ownerId = configuredOwnerId();
+  if (!ownerId) {
+    throw new EndpointError('Serverless environment မှာ SERVERLESS_OWNER_TELEGRAM_ID မသတ်မှတ်ရသေးပါ။', {
+      code: 'OWNER_NOT_CONFIGURED',
+    });
+  }
+  if (String(actorUserId ?? '') !== ownerId) {
+    throw new EndpointError('Owner only.', { code: 'OWNER_ONLY' });
+  }
+  const record = {
+    enabled: Boolean(enabled),
+    updatedBy: ownerId,
+    updatedAt: new Date().toISOString(),
+  };
+  await setSetting(KEY, record);
+  const saved = await getMaintenanceMode();
+  if (saved.enabled !== record.enabled || saved.updatedBy !== ownerId || saved.updatedAt !== record.updatedAt) {
+    throw new EndpointError('Maintenance setting ကို သိမ်းဆည်းပြီး ပြန်စစ်မရပါ။', {
+      code: 'MAINTENANCE_WRITE_UNVERIFIED',
+    });
+  }
+  return saved;
+}
+
+export async function assertMaintenanceAccess(userId, action = null) {
+  const state = await getMaintenanceMode();
+  if (state.enabled && !isConfiguredOwner(userId) && !maintenanceActionAllowed(action)) {
+    throw new EndpointError('🛠️ Bot Maintenance Mode ON — Owner သာ အသုံးပြုနိုင်ပါတယ်။', {
+      code: 'MAINTENANCE_MODE',
+    });
+  }
+  return state;
+}
+
