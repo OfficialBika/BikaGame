@@ -69,10 +69,9 @@ async function payKeyboard(ctx) {
     }
   }
 
-  // In groups, open the bot's private chat and resume the purchase flow there.
-  if (isPrivateChat(ctx)) {
-    rows.push([{ text: buttonText('⭐ Bal ဝယ်ရန်'), style: 'success', callback_data: ownerCallback('bal:buy', userId) }]);
-  } else if (username) {
+  // Telegram only preserves URL-only keyboards when users forward bot messages.
+  // The existing /start buybal handler opens the same private Stars menu.
+  if (username) {
     rows.push([{
       text: buttonText('⭐ Bal ဝယ်ရန်'),
       style: 'success',
@@ -83,7 +82,7 @@ async function payKeyboard(ctx) {
   return rows.length ? { inline_keyboard: rows } : undefined;
 }
 
-function balanceText(ctx, user) {
+function balanceText(ctx, user, keyboard) {
   const balance = Number(user?.balance || 0);
   const totalWon = Number(user?.totalWon || 0);
   const totalLost = Number(user?.totalLost || 0);
@@ -98,13 +97,14 @@ function balanceText(ctx, user) {
     '💸 Total Lost: <b>' + fmt(totalLost) + '</b> ' + COIN,
     '🏷️ Rank: <b>' + rank.title + '</b>',
     '━━━━━━━━━━━━━━',
-  ].join('\n');
+  ].join('\n') + (keyboard?.inline_keyboard?.[0]?.[0]?.url?.includes('?startapp=pay_')
+    ? '\n<a href="' + keyboard.inline_keyboard[0][0].url + '">💸 Pay Bal</a>' : '');
 }
 
 async function sendBalance(ctx) {
   const user = await getUser(ctx.from.id);
   const keyboard = await payKeyboard(ctx);
-  return replyHTML(ctx, balanceText(ctx, user), {
+  return replyHTML(ctx, balanceText(ctx, user, keyboard), {
     ...replyOptions(ctx),
     ...(keyboard ? { reply_markup: keyboard } : {}),
   });
@@ -217,7 +217,8 @@ async function backToBalance(ctx, requestedOwnerId) {
   if (!(await assertMenuOwner(ctx, userId))) return;
   await answerCallback(ctx);
   const user = await getUser(ctx.from.id);
-  return editScreen(ctx, balanceText(ctx, user), await payKeyboard(ctx));
+  const keyboard = await payKeyboard(ctx);
+  return editScreen(ctx, balanceText(ctx, user, keyboard), keyboard);
 }
 
 async function confirmPackage(ctx, stars, requestedOwnerId) {
@@ -295,7 +296,7 @@ async function sendStarsInvoice(ctx, stars, requestedOwnerId, requestNonce) {
 async function showPaymentResult(ctx, parsed, statusText) {
   const user = await getUser(ctx.from.id);
   const keyboard = await payKeyboard(ctx);
-  const text = balanceText(ctx, user) + '\n\n' + statusText;
+  const text = balanceText(ctx, user, keyboard) + '\n\n' + statusText;
 
   if (parsed?.screenMessageId && ctx.chat?.id) {
     try {

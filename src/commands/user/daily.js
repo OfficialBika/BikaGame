@@ -14,7 +14,6 @@ const { getBotInfo } = require('../../config/bot');
 const { fmt, formatYangon } = require('../../utils/format');
 const {
   mentionHtml,
-  isGroupChat,
   randInt,
   startOfDayYangon,
 } = require('../../utils/helpers');
@@ -89,9 +88,7 @@ async function rollbackDailyFlag(userId, previousUser) {
 
 async function dailyClaim(ctx) {
     const options = replyOptions(ctx);
-    if (!ctx.chat || (!isGroupChat(ctx) && ctx.chat.type !== 'private')) {
-      return replyHTML(ctx, 'ℹ️ Daily reward ကို group သို့မဟုတ် DM ထဲမှာပဲ ယူနိုင်ပါတယ်။', options);
-    }
+    if (ctx.chat?.type !== 'private') return dailyDmNotice(ctx);
     const userId = ctx.from?.id;
     if (!userId) return;
     const now = new Date();
@@ -149,21 +146,7 @@ async function dailyClaim(ctx) {
     }
   }
 
-async function groupOnlyDailyClaim(ctx) {
-  if (!isGroupChat(ctx)) {
-    return replyHTML(
-      ctx,
-      'ℹ️ <code>/dailyclaim</code> ကို group ထဲမှာပဲ သုံးနိုင်ပါတယ်။',
-      replyOptions(ctx)
-    );
-  }
-
-  return dailyClaim(ctx);
-}
-
-async function dailyDotCommand(ctx) {
-  if (!isGroupChat(ctx)) return dailyClaim(ctx);
-
+async function dailyDmNotice(ctx) {
   const username = String(getBotInfo()?.username || 'BikaGameBot').replace(/^@/, '');
   const dmUrl = `https://t.me/${username}?start=daily`;
 
@@ -181,17 +164,11 @@ async function dailyDotCommand(ctx) {
   );
 }
 
-async function dailySlashCommand(ctx) {
-  // A group slash command should behave like .daily and send the DM button.
-  if (isGroupChat(ctx)) return dailyDotCommand(ctx);
-  return dailyClaim(ctx);
-}
-
 function registerDailyCommands(bot) {
-  bot.command('dailyclaim', groupOnlyDailyClaim);
-  bot.command('daily', dailySlashCommand);
-  bot.hears(/^\.(dailyclaim)\s*$/i, groupOnlyDailyClaim);
-  bot.hears(/^\.(daily)\s*$/i, dailyDotCommand);
+  bot.command('dailyclaim', dailyClaim);
+  bot.command('daily', dailyClaim);
+  bot.hears(/^\.(dailyclaim)\s*$/i, dailyClaim);
+  bot.hears(/^\.(daily)\s*$/i, dailyClaim);
 }
 
 registerDailyCommands.claimDaily = dailyClaim;
