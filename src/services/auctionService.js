@@ -80,11 +80,7 @@ function remaining(endAt) {
   return d ? d + 'd ' + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') : String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }
 
-function mention(user) {
-  const id = Number(user.userId || user.id);
-  const name = escHtml(user.firstName || user.first_name || user.username || 'Player');
-  return '<a href="tg://user?id=' + id + '">' + name + '</a>';
-}
+function mention(user) { return require('../utils/helpers').mentionHtml(user); }
 
 function withTimeout(task, ms, label) {
   let timer;
