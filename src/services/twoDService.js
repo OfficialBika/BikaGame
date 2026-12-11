@@ -7,6 +7,7 @@ const { logTx } = require('./transactionService');
 const treasuryModel = require('../models/treasuryModel');
 const { safeTelegram } = require('../utils/telegram');
 const { fmt, escHtml } = require('../utils/format');
+const { buildResultPosts } = require('../utils/twoDResultPosts');
 const logger = require('../utils/logger');
 
 const TZ = 'Asia/Yangon';
@@ -237,13 +238,6 @@ function closeText(e, useCustom) {
     emoji('DATE', '📅', useCustom) + ' ' + escHtml(dateTime(e.closeAt)) + '\n\n' +
     emoji('WAIT', '🎯', useCustom) + ' ပေါက်ဂဏန်းထွက်ရန် အချိန်ကို စောင့်နေပါသည်။\n\n' +
     emoji('LUCKY', '🍀', useCustom) + ' အားလုံး ကံကောင်းကြပါစေရှင့် ' + emoji('LUCKY', '🍀', useCustom);
-}
-function resultText(e, useCustom) {
-  return emoji('WIN', '🏆', useCustom) + ' <b>BIKA 2D ပေါက်ဂဏန်းထွက်ပါပြီ</b>\n━━━━━━━━━━━━━━━━━━\n' +
-    emoji('DATE', '📅', useCustom) + ' <b>' + escHtml(dateTime(e.resultAt)) + '</b>\n\n' +
-    emoji('NUMBER', '🎯', useCustom) + ' ပေါက်ဂဏန်း <b>' + e.winningNumber + '</b>\n\n' +
-    emoji('COMMENT', '🎉', useCustom) + ' ကံထူးရှင်များစာရင်းကို Comment မှာ ဝင်ကြည့်နိုင်ပါတယ်ရှင့်\n\n' +
-    emoji('LUCKY', '🍀', useCustom) + ' ကံထူးရှင်အားလုံး ဂုဏ်ယူပါတယ် ' + emoji('LUCKY', '🍀', useCustom);
 }
 async function createEvent(id, key, open, close, manual) {
   const doc = { eventId: id, dateKey: key, openAt: yangonDateAt(key, open), closeAt: yangonDateAt(key, close), status: 'scheduled', manual: !!manual, channelId: env.TWO_D_CHANNEL_ID, discussionChatId: null, discussionRootMessageId: null, resultDiscussionRootMessageId: null, openMessageId: null, closeMessageId: null, resultMessageId: null, winningNumber: null, resultAt: null, createdAt: new Date(), updatedAt: new Date() };
@@ -681,13 +675,6 @@ async function winners(e, number) {
   const rows = await positions().find({ eventId: e.eventId, number: number }).sort({ totalAmount: -1, userId: 1 }).toArray();
   return rows.map(function (x) { return { userId: x.userId, name: [x.firstName, x.lastName].filter(Boolean).join(' ') || x.username || 'Player', amount: Number(x.totalAmount), payout: Number(x.totalAmount) * PAYOUT }; });
 }
-function winnerText(rows) {
-  if (!rows.length) return emoji('WIN', '🏆', true) + ' <b>ကံထူးရှင်များ</b>\n━━━━━━━━━━━━━━━━━━\nဒီအကြိမ်မှာ ကံထူးရှင် တစ်ယောက်မှ မရှိပါဘူးရှင့်။';
-  const top = rows.slice(0, 10);
-  const lines = top.map(function (x, i) { return (i + 1) + '. ' + mention(x) + ' — <b>' + fmt(x.amount) + '</b> × ' + PAYOUT + ' = <b>' + fmt(x.payout) + '</b>'; });
-  if (rows.length > 10) lines.push('', '➕ <b>And More ' + (rows.length - 10) + '+....</b>');
-  return emoji('WIN', '🏆', true) + ' <b>BIKA 2D ကံထူးရှင်များ</b>\n━━━━━━━━━━━━━━━━━━\n' + lines.join('\n') + '\n\n' + emoji('LUCKY', '🍀', true) + ' ကံထူးရှင်အားလုံး ဂုဏ်ယူပါတယ်';
-}
 async function settle(e, number) {
   const current = await getEvent(e.eventId);
   if (!current || !['closed', 'settling'].includes(current.status) || current.resultAt) throw new Error('RESULT_ALREADY_SETTLED');
@@ -831,38 +818,18 @@ async function cleanupDay(key) {
 async function publishResult(bot, e, number) {
   const settled = await settle(e, number);
   const updated = await getEvent(e.eventId);
-  let sent;
-  try {
-    sent = await safeTelegram(function () {
-      return bot.telegram.sendMessage(env.TWO_D_CHANNEL_ID, resultText(updated, false), { parse_mode: 'HTML', disable_web_page_preview: true });
+  const posts = buildResultPosts(updated, settled.rows, settled.total, PAYOUT, dateTime(updated.resultAt));
+  const messageIds = [];
+  for (const text of posts) {
+    const sent = await safeTelegram(function () {
+      return bot.telegram.sendMessage(env.TWO_D_CHANNEL_ID, text, { parse_mode: 'HTML', disable_web_page_preview: true });
     });
-  } catch (err) {
-    if (!VALID_CUSTOM_EMOJI_IDS.size) throw err;
-    logger.warn('2D result custom emoji send failed; retrying with normal emoji: ' + (err && err.message ? err.message : err));
-    VALID_CUSTOM_EMOJI_IDS.clear();
-    sent = await safeTelegram(function () {
-      return bot.telegram.sendMessage(env.TWO_D_CHANNEL_ID, resultText(updated, false), { parse_mode: 'HTML', disable_web_page_preview: true });
-    });
-  }
-  await events().updateOne({ eventId: e.eventId }, { $set: { resultMessageId: sent.message_id, updatedAt: new Date() } });
-  try {
-    const rootInfo = await waitForDiscussionRoot(updated.eventId, 'result', 15000);
-    const d = rootInfo && rootInfo.discussionChatId
-      ? String(rootInfo.discussionChatId)
-      : (updated.discussionChatId ? String(updated.discussionChatId) : await discussionId(bot));
-    if (d && sent && sent.message_id) {
-      await sendDiscussionReply(
-        bot,
-        d,
-        Number(sent.message_id),
-        winnerText(settled.rows),
-        Number(rootInfo && rootInfo.rootMessageId ? rootInfo.rootMessageId : 0)
-      );
-    } else {
-      logger.warn('2D winner comment skipped: linked discussion/result root unavailable for ' + updated.eventId);
-    }
-  } catch (err) {
-    logger.error('2D winner comment failed', err);
+    messageIds.push(sent.message_id);
+    await events().updateOne({ eventId: e.eventId }, { $set: {
+      resultMessageId: messageIds[0],
+      resultMessageIds: messageIds.slice(),
+      updatedAt: new Date()
+    } });
   }
   return { event: updated, winners: settled.rows, totalPayout: settled.total };
 }
