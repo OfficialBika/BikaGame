@@ -25,7 +25,7 @@ function message(event) {
     '🏆 <b>' + html(event.title) + '</b>',
     '⏰ ပွဲစချိန်ရောက်ရှိပါပြီ။ လောင်းကြေးအသစ်များကို ပိတ်လိုက်ပါပြီ။',
     '',
-    '⏳ Owner သည် .betwin alias (' + aliases + ') ဖြင့် အနိုင်ရလဒ် သတ်မှတ်နိုင်ပါပြီ။'
+    '⏳ Owner သည် .betwin alias score (' + aliases + ') ဖြင့် အနိုင်ရလဒ် သတ်မှတ်နိုင်ပါပြီ။'
   ].join('\n');
 }
 
