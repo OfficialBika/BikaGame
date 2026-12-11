@@ -3,7 +3,7 @@
 const { env } = require('../../config/env');
 const { getBotInfo } = require('../../config/bot');
 const { replyHTML } = require('../../utils/telegram');
-const { mentionHtml } = require('../../utils/helpers');
+const { mentionHtml, userDocLabelHtml } = require('../../utils/helpers');
 const { escHtml } = require('../../utils/format');
 const { parseBetWin, resultQuote } = require('../../utils/sportsEventResult');
 const { events, bets, rememberThreadMessage, parseSetEvent, parseBet, formatDate, fmt, getReplyRoot, findActiveEventByThread, createEvent, placeBet, stopEvent, settleEvent } = require('../../services/sportsEventService');
@@ -76,7 +76,7 @@ function betComplete(bet, ctx, no) {
   ].join('\n');
 }
 function winList(r, event, score) {
-  const w=r.winners.slice().sort((a,b)=>b.potentialWin-a.potentialWin), lines=w.slice(0,10).map((b,i)=>(i+1)+'. '+(b.username?'@'+escHtml(b.username):escHtml(b.firstName||String(b.userId)))+'\n   <b>'+fmt(b.potentialWin)+' $</b>');
+  const w=r.winners.slice().sort((a,b)=>b.potentialWin-a.potentialWin), lines=w.slice(0,10).map((b,i)=>(i+1)+'. '+userDocLabelHtml(b)+'\n   <b>'+fmt(b.potentialWin)+' $</b>');
   if(w.length>10) lines.push('\n<b>And More +'+(w.length-10)+' ...........</b>');
   return [resultQuote(event, r.winner, score),'','🏆 <b>BET WIN LIST</b>','━━━━━━━━━━━━━━━━',lines.join('\n\n')||'<i>No winning bets</i>','',
     '📊 <b>Total BET</b> = '+r.allBets.length,
