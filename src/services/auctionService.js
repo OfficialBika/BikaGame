@@ -6,7 +6,7 @@ const { ensureTreasury } = require('./treasuryService');
 const treasuryModel = require('../models/treasuryModel');
 const { env } = require('../config/env');
 const { logTx } = require('./transactionService');
-const { safeTelegram } = require('../utils/telegram');
+const { safeTelegram, replyHTML } = require('../utils/telegram');
 const { fmt, escHtml } = require('../utils/format');
 const logger = require('../utils/logger');
 
@@ -586,9 +586,8 @@ function register(bot) {
         try { await bid(ctx, bot, a); }
         catch (err) {
           const code = String(err.message || err);
-          const msg = code === 'INSUFFICIENT'
-            ? emoji('WARNING', '⚠️') + ' <b>Balance မလုံလောက်ပါ</b>'
-            : code === 'AUCTION_CLOSED'
+          if (code === 'INSUFFICIENT') return replyHTML(ctx,'❌ Insufficient balance.',{reply_to_message_id:ctx.message.message_id});
+          const msg = code === 'AUCTION_CLOSED'
               ? emoji('LOCK', '🔒') + ' Auction ပိတ်သွားပါပြီ။'
               : code === 'BID_TOO_LOW'
                 ? emoji('WARNING', '⚠️') + ' <b>အမြင့်ဆုံး Bid ကို ကျော်ရပါမယ်။</b>'
