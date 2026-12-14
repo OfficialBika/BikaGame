@@ -16,8 +16,10 @@ function settings(){
 function secretMatches(a,b){if(typeof a!=='string'||typeof b!=='string'||!b||a.length!==b.length)return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);}
 function state(user,now=new Date()){
   const day=startOfDayYangon(now),dayKey=day.toISOString(),ad=user?.miniDailyAds||{},same=ad.day===dayKey;
-  const pending=!!(same&&ad.pending&&new Date(ad.pending.expiresAt)>now);
-  return {dayKey,freeAvailable:!user?.lastDailyClaimAt||new Date(user.lastDailyClaimAt)<day,adRemaining:Math.max(0,LIMIT-(same?Number(ad.count||0):0)),pending,cooldown:!!(same&&new Date(ad.cooldownUntil||0)>now),lastReward:same?ad.lastReward||null:null,balance:Number(user?.balance||0)};
+  const pendingRemainingMs=same&&ad.pending?Math.max(0,new Date(ad.pending.expiresAt).getTime()-now.getTime())||0:0;
+  const cooldownRemainingMs=same?Math.max(0,new Date(ad.cooldownUntil||0).getTime()-now.getTime())||0:0;
+  const pending=pendingRemainingMs>0;
+  return {dayKey,freeAvailable:!user?.lastDailyClaimAt||new Date(user.lastDailyClaimAt)<day,adRemaining:Math.max(0,LIMIT-(same?Number(ad.count||0):0)),pending,pendingRemainingMs,cooldown:cooldownRemainingMs>0,cooldownRemainingMs,lastReward:same?ad.lastReward||null:null,balance:Number(user?.balance||0)};
 }
 async function credit(user,amount,type,key,session,now){
   const opts={session};
