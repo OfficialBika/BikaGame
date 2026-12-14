@@ -1334,7 +1334,8 @@ module.exports = (bot) => {
 
       const user = await getUser(ctx.from.id);
       if (Number(user?.balance || 0) < price) {
-        return ctx.answerCbQuery('❌ Balance မလုံလောက်ပါ။', { show_alert: true });
+        await ctx.answerCbQuery('❌ Balance မလုံလောက်ပါ။', { show_alert: true }).catch(()=>{});
+        return replyHTML(ctx,'❌ Insufficient balance.');
       }
 
       const pendingId = makePendingId();
@@ -1525,8 +1526,12 @@ module.exports = (bot) => {
         pending.hasMedia
       );
     } catch (err) {
+      if(String(err?.message||err)==='USER_INSUFFICIENT'){
+        await ctx.answerCbQuery('❌ Balance မလုံလောက်ပါ။',{show_alert:true}).catch(()=>{});
+        return replyHTML(ctx,'❌ Insufficient balance.');
+      }
       try {
-        await ctx.answerCbQuery('❌ Balance မလုံလောက်ပါ သို့မဟုတ် order error ဖြစ်နေပါတယ်။', {
+        await ctx.answerCbQuery('❌ Order error ဖြစ်နေပါတယ်။', {
           show_alert: true,
         });
       } catch (_) {}
