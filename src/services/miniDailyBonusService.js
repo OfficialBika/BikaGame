@@ -7,7 +7,7 @@ const {ensureUser,getUser}=require('./economyService');
 const {logTx}=require('./transactionService');
 const {startOfDayYangon}=require('../utils/helpers');
 const FREE=[5000,10000,15000,20000,25000,30000],ADS=[20000,40000,60000,80000,100000];
-const LIMIT=3,PENDING_MS=10*60*1000,COOLDOWN_MS=5*1000;
+const LIMIT=3,PENDING_MS=10*60*1000,COOLDOWN_MS=30*1000;
 const unwrap=x=>x&&Object.prototype.hasOwnProperty.call(x,'value')?x.value:x;
 function settings(){
   const entry=String(process.env.ADSGRAM_ENTRY_BLOCK_ID||'').trim(),reward=String(process.env.ADSGRAM_REWARD_BLOCK_ID||'').trim(),secret=String(process.env.ADSGRAM_REWARD_SECRET||'');
