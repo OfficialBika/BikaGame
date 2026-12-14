@@ -569,6 +569,7 @@ module.exports = (bot) => {
           game.delShan(id);
           return editChallengeHTML(bot, challenge, shanResultText(challenge, round, payout));
         } catch (err) {
+          if (/^(CHALLENGER|TARGET)_INSUFFICIENT$/.test(String(err?.message||err))) { game.delShan(id); return editChallengeHTML(bot,challenge,'❌ Insufficient balance.'); }
           return editChallengeHTML(bot, challenge, `⚠️ <b>Shan Duel Error</b>\n━━━━━━━━━━━━\n${String(err?.message || 'Settlement failed')}`);
         }
       });
