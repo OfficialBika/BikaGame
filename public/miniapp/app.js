@@ -1,7 +1,7 @@
 (() => {
   const tg = window.Telegram?.WebApp,
     initData = tg?.initData || '',
-    CORE = '/miniapp/app-core.js?v=20261207-orbit1',
+    CORE = '/miniapp/app-core.js?v=ads-daily-refresh2',
     esc = (v) =>
       String(v ?? '').replace(/[&<>\"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[m]),
     usr = () => tg?.initDataUnsafe?.user || {},
