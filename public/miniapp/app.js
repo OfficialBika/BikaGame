@@ -151,7 +151,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       if (!target || String(target.walletId || '').toUpperCase() !== value)
         return (status.textContent = 'Valid recipient Wallet ID ကိုရွေးပါ။');
       if (!Number.isSafeInteger(amt) || amt <= 0) return (status.textContent = 'Transfer amount ထည့်ပါ။');
-      if (currentBalance !== null && amt > currentBalance) return (status.textContent = 'Balance မလုံလောက်ပါ။');
+      if (currentBalance !== null && amt > currentBalance) { status.textContent = 'Balance မလုံလောက်ပါ။'; window.bikaShowBalanceNotice?.(); return; }
       const btn = document.getElementById('transferConfirm');
       const memo = note.value.trim();
       if (submitting || !hasNote()) return (status.textContent = 'A transfer note is required.');
@@ -411,17 +411,22 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     }).catch(e=>{adSDK=null;throw e;});
     return adSDK;
   }
-  async function entryAd(payEntry=false){
+  async function entryAd(target='home'){
     if(entryAttempted)return;entryAttempted=true;
+    const payEntry=target==='pay';
+    const dailyEntry=target==='daily';
     const payForm=payEntry?document.getElementById('transferWallet'):null;
+    const dailyForm=dailyEntry?document.getElementById('dailyResult'):null;
     const nav=document.getElementById('bikaNavPage');
     let interacted=false;
     const onInteraction=()=>{interacted=true;};
     const events=['pointerdown','keydown','input'];
-    if(payForm)for(const name of events)nav?.addEventListener(name,onInteraction,true);
+    if(payForm||dailyForm)for(const name of events)nav?.addEventListener(name,onInteraction,true);
     const canShow=()=>payEntry
       ? !!payForm && payForm.isConnected && nav?.classList.contains('open') && document.getElementById('transferWallet')===payForm && !interacted && !document.getElementById('transferAmount')?.value && !document.getElementById('transferNote')?.value && !payForm.disabled
-      : document.body.dataset.bikaGame==='home'&&!document.getElementById('bikaNavPage')?.classList.contains('open');
+      : dailyEntry
+        ? !!dailyForm && dailyForm.isConnected && nav?.classList.contains('open') && document.getElementById('dailyResult')===dailyForm && !interacted
+        : document.body.dataset.bikaGame==='home'&&!document.getElementById('bikaNavPage')?.classList.contains('open');
     try{
       const d=await api('/api/mini/daily/status');
       if(!d.entryBlock||!canShow())return;
@@ -517,6 +522,25 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     catch(e){if(active())result.textContent=e.message;}
     finally{busy=false;render();schedule();}
   }
+  window.bikaShowBalanceNotice = function(){
+    if(document.getElementById('bikaLowBalanceNotice'))return;
+    const panel=document.createElement('div');
+    panel.id='bikaLowBalanceNotice';
+    panel.setAttribute('role','dialog');
+    panel.setAttribute('aria-label','Insufficient balance');
+    const copies={
+      my:['လက်ကျန်ငွေမလုံလောက်ပါ။','App ထဲမှာ နေ့စဉ်လက်ဆောင်ရယူပါ။','Ads ကြည့်ပြီး တစ်ရက် 300K Bal အထိ ရနိုင်ပါတယ်။','🎁 Daily Bonus','ပိတ်မယ်'],
+      en:['Insufficient balance.','Claim your daily gift in the app.','Watch ads to earn up to 300K Bal per day.','🎁 Daily Bonus','Close']
+    };
+    const copy=copies[currentLocale]||copies.en;
+    const card=document.createElement('section');
+    card.className='bnp-card';
+    const title=document.createElement('h3');title.textContent=copy[0];card.append(title);
+    for(const line of copy.slice(1,3)){const p=document.createElement('p');p.textContent=line;card.append(p);}
+    const open=document.createElement('button');open.className='bnp-action';open.textContent=copy[3];open.onclick=()=>{panel.remove();daily();};
+    const close=document.createElement('button');close.className='bnp-action secondary';close.textContent=copy[4];close.onclick=()=>panel.remove();
+    card.append(open,close);panel.append(card);document.body.append(panel);
+  };
   function setupWeeklyPass() {
     const button = document.getElementById('weeklyAction');
     const label = document.getElementById('weeklyStatus');
@@ -621,11 +645,14 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       const start = getStartParam();
       if (start.startsWith('pay_')) transfer(start.slice(4));
       else if (start === 'pay') transfer();
+      else if (start === 'daily') daily();
     }
     finishSplash();
     if (initData) {
       const start = getStartParam();
-      if (!start || start === 'pay' || start.startsWith('pay_')) entryAd(!!start).catch(()=>{});
+      if (!start) entryAd('home').catch(()=>{});
+      else if(start==='daily') entryAd('daily').catch(()=>{});
+      else if(start==='pay'||start.startsWith('pay_')) entryAd('pay').catch(()=>{});
     }
   }
   const script = document.createElement('script');
