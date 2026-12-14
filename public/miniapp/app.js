@@ -360,7 +360,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
   async function music() {
     if (!initData) return;
     const headers = { 'X-Telegram-Init-Data': initData };
-    const response = await fetch('/api/mini/background-music', { headers });
+    const response = await fetch(window.BikaApiUrl('/api/mini/background-music'), { headers, redirect: 'error' });
     if (!response.ok) return;
     const track = await response.json();
     if (!track.enabled) return;
@@ -376,7 +376,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
         return;
       }
       if (!loading) {
-        loading = fetch(track.url, { headers })
+        loading = fetch(window.BikaApiUrl(track.url), { headers, redirect: 'error' })
           .then(async (response) => {
             if (!response.ok) throw new Error('Audio unavailable');
             audio.src = URL.createObjectURL(await response.blob());

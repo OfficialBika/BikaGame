@@ -1,0 +1,8 @@
+{
+  "name": "bika-game-miniapp",
+  "compatibility_date": "2026-12-14",
+  "assets": {
+    "directory": "./dist-cloudflare",
+    "html_handling": "auto-trailing-slash"
+  }
+}
