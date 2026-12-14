@@ -26,7 +26,7 @@ function build({ source = path.resolve(__dirname, '../public/miniapp'), output =
   const files = list(source);
   const html = files.filter(name => name.endsWith('.html'));
   const assets = files.filter(name => !name.endsWith('.html'));
-  const hash = createHash('sha256').update(origin);
+  const hash = createHash('sha256').update(origin).update(fs.readFileSync(__filename));
   for (const file of files) hash.update(file).update('\0').update(fs.readFileSync(path.join(source, file))).update('\0');
   const version = hash.digest('hex').slice(0, 20);
   const prefix = '/miniapp/static/' + version + '/';
