@@ -199,7 +199,7 @@ async function api(path, body = {}) {
     rocketVisual?.setActive(false);
     wheel3D?.setActive(false);
   }
-  if (!res.ok || data.ok === false) { const err = new Error(data.message || data.error || 'Request failed'); err.payload = data; throw err; }
+  if (!res.ok || data.ok === false) { const err = new Error(data.message || data.error || 'Request failed'); err.payload = data; if (['USER_INSUFFICIENT','INSUFFICIENT'].includes(data.error)) window.bikaShowBalanceNotice?.(); throw err; }
   return data;
 }
 
