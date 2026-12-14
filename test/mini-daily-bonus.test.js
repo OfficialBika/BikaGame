@@ -19,8 +19,8 @@ test('configuration requires valid ad IDs and secret, constant time comparison',
 
 test('daily status returns exact server countdowns without changing the three-claim limit',()=>{
  const now=new Date('2026-12-14T10:00:00Z'), dayKey=state({},now).dayKey;
- const user={lastDailyClaimAt:now,miniDailyAds:{day:dayKey,count:1,cooldownUntil:new Date(now.getTime()+5000),pending:{expiresAt:new Date(now.getTime()+600000)}}};
- const initial=state(user,now);assert.equal(initial.cooldownRemainingMs,5000);assert.equal(initial.pendingRemainingMs,600000);assert.equal(initial.adRemaining,2);
- const later=state(user,new Date(now.getTime()+5000));assert.equal(later.cooldown,false);assert.equal(later.cooldownRemainingMs,0);assert.equal(later.pendingRemainingMs,595000);assert.equal(later.adRemaining,2);
+ const user={lastDailyClaimAt:now,miniDailyAds:{day:dayKey,count:1,cooldownUntil:new Date(now.getTime()+30000),pending:{expiresAt:new Date(now.getTime()+600000)}}};
+ const initial=state(user,now);assert.equal(initial.cooldownRemainingMs,30000);assert.equal(initial.pendingRemainingMs,600000);assert.equal(initial.adRemaining,2);
+ const later=state(user,new Date(now.getTime()+30000));assert.equal(later.cooldown,false);assert.equal(later.cooldownRemainingMs,0);assert.equal(later.pendingRemainingMs,570000);assert.equal(later.adRemaining,2);
  const expired=state(user,new Date(now.getTime()+600000));assert.equal(expired.pending,false);assert.equal(expired.pendingRemainingMs,0);
 });
