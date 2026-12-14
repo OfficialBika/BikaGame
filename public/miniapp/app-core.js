@@ -187,7 +187,7 @@ function shortTime(ms) { const d = ms ? new Date(ms) : new Date(); return d.toLo
 
 async function api(path, body = {}) {
   if (sessionError) throw new Error(sessionError);
-  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData }, body: JSON.stringify(body) });
+  const res = await fetch(window.BikaApiUrl(path), { redirect: 'error', method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
     sessionError = data.message || 'Please reopen the Mini App from Telegram.';
@@ -204,7 +204,7 @@ async function api(path, body = {}) {
 }
 
 async function loadConfig() {
-  const res = await fetch('/api/mini/config', { cache: 'no-store' });
+  const res = await fetch(window.BikaApiUrl('/api/mini/config'), { cache: 'no-store', redirect: 'error' });
   if (!res.ok) throw new Error(`Game setup failed (HTTP ${res.status})`);
   config = await res.json().catch(() => null);
   if (!config?.slot || !config?.crash || !config?.plinko || !config?.wheel || !config?.mines) {
