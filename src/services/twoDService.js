@@ -5,7 +5,7 @@ const userModel = require('../models/userModel');
 const { env } = require('../config/env');
 const { logTx } = require('./transactionService');
 const treasuryModel = require('../models/treasuryModel');
-const { safeTelegram } = require('../utils/telegram');
+const { safeTelegram, replyHTML } = require('../utils/telegram');
 const { fmt, escHtml } = require('../utils/format');
 const { buildResultPosts } = require('../utils/twoDResultPosts');
 const logger = require('../utils/logger');
@@ -602,7 +602,7 @@ async function handleComment(ctx, bot) {
   if (parsed.error) { await safeTelegram(function () { return bot.telegram.deleteMessage(ctx.chat.id, ctx.message.message_id); }).catch(function () {}); return true; }
   try { await handleBet(ctx, e, parsed); } catch (err) {
     let msg = '⚠️ Bet လက်ခံရာမှာ အမှားဖြစ်သွားပါတယ်။'; const s = String(err.message || err);
-    if (s === 'USER_INSUFFICIENT') msg = '💳 Balance မလုံလောက်ပါဘူး။';
+    if (s === 'USER_INSUFFICIENT') { await replyHTML(ctx, '❌ Insufficient balance.', {reply_to_message_id:ctx.message.message_id}); return true; }
     else if (s === 'USER_NOT_STARTED') msg = '⚠️ Bot ကို အရင် <code>/start</code> လုပ်ပေးပါ။';
     else if (s.indexOf('LIMIT_') === 0) msg = '⛔ <code>' + escHtml(s.slice(6)) + '</code> ကို တစ်ယောက်လျှင် စုစုပေါင်း <b>' + fmt(MAX_PER_NUMBER) + '</b> အထိပဲ ထိုးနိုင်ပါတယ်။';
     await safeTelegram(function () { return ctx.reply(msg, { parse_mode: 'HTML', reply_to_message_id: ctx.message.message_id }); }).catch(function () {});
