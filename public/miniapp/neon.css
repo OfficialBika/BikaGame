@@ -220,3 +220,7 @@ body{background:radial-gradient(ellipse at 75% 0,#3c216b55,transparent 520px),ra
 .weekly-pass p{margin:6px 0 12px;line-height:1.45}
 .weekly-actions button{min-height:44px;padding:8px 16px;border:0;border-radius:6px;color:#322315;font-weight:750;background:linear-gradient(115deg,#ffebbc,#e5ba72 65%,#f5dda2)}
 .weekly-actions button:disabled{background:#433950;color:#eee7f6}
+
+#bikaLowBalanceNotice{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:rgba(4,8,20,.76);backdrop-filter:blur(5px)}
+#bikaLowBalanceNotice .bnp-card{width:min(100%,380px);box-sizing:border-box;background:#151b35;color:#eef4ff;border:1px solid #685da7;border-radius:18px;padding:22px;text-align:center;box-shadow:0 16px 64px #0009}
+#bikaLowBalanceNotice h3{margin:0 0 12px;color:#ffacbd}#bikaLowBalanceNotice p{margin:8px 0;line-height:1.6}#bikaLowBalanceNotice button{display:block;width:100%;margin-top:12px}

@@ -30,6 +30,54 @@ const mock = {
   '/api/mini/mines/status':{ok:true,game:null,balance:user.balance},
   '/api/mini/wheel/daily-status':{ok:true,available:true,baseReward:10,dateKey:'2026-12-06'},
 };
+
+async function checkAds(browser, origin) {
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  try {
+    const page=await context.newPage();
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    let entries=0, rewards=0, claims=0, count=0, cooldownUntil=0, lastReward=null;
+    await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'},start_param:'pay_Bika8abcde'},ready(){},expand(){},showPopup(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
+    await page.route('https://sad.adsgram.ai/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Adsgram={init({blockId}){return {show:async()=>{await fetch('/fixture-ad?block='+blockId);}}}};"}));
+    await page.route('**/fixture-ad?*',async route=>{
+      const block=new URL(route.request().url()).searchParams.get('block');
+      if(block==='int-123')entries++;
+      else if(block==='456'){rewards++;count++;lastReward={claimId:'claim-'+claims,amount:20000};cooldownUntil=Date.now()+1600;}
+      await route.fulfill({body:'ok'});
+    });
+    await page.route('**/api/mini/**',async route=>{
+      const p=new URL(route.request().url()).pathname;
+      if(p==='/api/mini/daily/status'){
+        const ms=Math.max(0,cooldownUntil-Date.now());
+        return route.fulfill({json:{ok:true,freeAvailable:false,adRemaining:3-count,entryBlock:'int-123',rewardBlock:'456',balance:user.balance+count*20000,pending:false,pendingRemainingMs:0,cooldown:ms>0,cooldownRemainingMs:ms,lastReward}});
+      }
+      if(p==='/api/mini/daily/ad/start'){claims++;return route.fulfill({json:{ok:true,claimId:'claim-'+claims}});}
+      return route.fulfill({json:mock[p]||{ok:true,items:[]}});
+    });
+    await page.goto(origin+'/miniapp');
+    await page.locator('#transferWallet').waitFor();
+    assert.equal(await page.locator('#transferWallet').inputValue(),'Bika8abcde');
+    await page.waitForFunction(()=>!!window.Adsgram);
+    for(let i=0;i<30&&!entries;i++)await page.waitForTimeout(100);
+    assert.equal(entries,1,'pay launch shows one entry ad');
+    await page.locator('#bnpBack').click();
+    await page.locator('.home-daily').click();
+    for(let i=0;i<3;i++){
+      await page.locator('#dailyAd:enabled').waitFor();
+      await page.locator('#dailyAd').click();
+      await page.waitForFunction(n=>document.querySelector('#dailyResult')?.textContent.includes('Reward received!')&&document.querySelector('#dailyAd')?.textContent.includes(n+'/3'),2-i);
+      if(i<2){
+        assert.match(await page.locator('#dailyAd').textContent(),/WAIT/);
+        await page.locator('#dailyAd:enabled').waitFor({timeout:10000});
+        assert.match(await page.locator('#dailyAd').textContent(),/WATCH AD/);
+      }
+    }
+    assert.equal(rewards,3);assert.equal(claims,3);assert.equal(entries,1);
+    assert.equal(await page.locator('#dailyAd').isDisabled(),true);
+    assert.deepEqual(errors,[]);
+  }finally{await context.close();}
+}
+
 async function main() {
   const server=app.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -37,6 +85,7 @@ async function main() {
   let browser;
   try {
     browser=await chromium.launch({headless:true});
+    await checkAds(browser,origin);
     await fs.mkdir('ui-screenshots',{recursive:true});
     for (const width of [320,390,430,768]) {
       const context=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});

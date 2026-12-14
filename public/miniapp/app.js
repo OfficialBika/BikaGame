@@ -1,7 +1,7 @@
 (() => {
   const tg = window.Telegram?.WebApp,
     initData = tg?.initData || '',
-    CORE = '/miniapp/app-core.js?v=20261207-orbit1',
+    CORE = '/miniapp/app-core.js?v=ads-daily-refresh2',
     esc = (v) =>
       String(v ?? '').replace(/[&<>\"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[m]),
     usr = () => tg?.initDataUnsafe?.user || {},
@@ -151,7 +151,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       if (!target || String(target.walletId || '').toUpperCase() !== value)
         return (status.textContent = 'Valid recipient Wallet ID ကိုရွေးပါ။');
       if (!Number.isSafeInteger(amt) || amt <= 0) return (status.textContent = 'Transfer amount ထည့်ပါ။');
-      if (currentBalance !== null && amt > currentBalance) return (status.textContent = 'Balance မလုံလောက်ပါ။');
+      if (currentBalance !== null && amt > currentBalance) { status.textContent = 'Balance မလုံလောက်ပါ။'; window.bikaShowBalanceNotice?.(); return; }
       const btn = document.getElementById('transferConfirm');
       const memo = note.value.trim();
       if (submitting || !hasNote()) return (status.textContent = 'A transfer note is required.');
@@ -411,35 +411,136 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     }).catch(e=>{adSDK=null;throw e;});
     return adSDK;
   }
-  async function entryAd(){
+  async function entryAd(target='home'){
     if(entryAttempted)return;entryAttempted=true;
-    const d=await api('/api/mini/daily/status');
-    if(!d.entryBlock||document.body.dataset.bikaGame!=='home'||document.getElementById('bikaNavPage')?.classList.contains('open'))return;
-    const sdk=await loadAds();
-    if(document.body.dataset.bikaGame!=='home'||document.getElementById('bikaNavPage')?.classList.contains('open'))return;
-    await sdk.init({blockId:d.entryBlock}).show();
+    const payEntry=target==='pay';
+    const dailyEntry=target==='daily';
+    const payForm=payEntry?document.getElementById('transferWallet'):null;
+    const dailyForm=dailyEntry?document.getElementById('dailyResult'):null;
+    const nav=document.getElementById('bikaNavPage');
+    let interacted=false;
+    const onInteraction=()=>{interacted=true;};
+    const events=['pointerdown','keydown','input'];
+    if(payForm||dailyForm)for(const name of events)nav?.addEventListener(name,onInteraction,true);
+    const canShow=()=>payEntry
+      ? !!payForm && payForm.isConnected && nav?.classList.contains('open') && document.getElementById('transferWallet')===payForm && !interacted && !document.getElementById('transferAmount')?.value && !document.getElementById('transferNote')?.value && !payForm.disabled
+      : dailyEntry
+        ? !!dailyForm && dailyForm.isConnected && nav?.classList.contains('open') && document.getElementById('dailyResult')===dailyForm && !interacted
+        : document.body.dataset.bikaGame==='home'&&!document.getElementById('bikaNavPage')?.classList.contains('open');
+    try{
+      const d=await api('/api/mini/daily/status');
+      if(!d.entryBlock||!canShow())return;
+      const sdk=await loadAds();
+      if(!canShow())return;
+      await sdk.init({blockId:d.entryBlock}).show();
+    }finally{if(payForm||dailyForm)for(const name of events)nav?.removeEventListener(name,onInteraction,true);}
   }
   async function daily(){
     openPage('Daily Bonus','<div class="bnp-kicker">BIKA REWARDS</div><h2 class="bnp-heading">Daily Bonus</h2><section class="bnp-card daily-neon-card"><div class="daily-prize-banner"><span>DAILY REWARDS</span><strong>Spin &amp; Collect</strong><small>Up to 330,000 Bal per day</small></div><div class="daily-wheel-wrap"><div class="daily-disc" id="dailyDisc"></div><div class="daily-hub"><span>★</span><small>BIKA</small></div><div class="daily-pointer"></div></div><div class="daily-result" id="dailyResult" role="status" aria-live="polite">Loading rewards…</div><div class="daily-actions"><button class="bnp-action" id="dailyFree" disabled>FREE SPIN · 0/1</button><button class="bnp-action secondary" id="dailyAd" disabled>WATCH AD · 0/3</button><button class="bnp-action secondary" id="dailyRefresh">CHECK REWARD STATUS</button></div><p class="daily-meta">Free: 5,000–30,000 Bal · Ads: 20,000–100,000 Bal<br>Resets at midnight Myanmar time.</p></section>');
     const disc=document.getElementById('dailyDisc'),free=document.getElementById('dailyFree'),ad=document.getElementById('dailyAd'),result=document.getElementById('dailyResult'),refresh=document.getElementById('dailyRefresh');
-    let d,busy=false,rotation=0;
+    let d,busy=false,rotation=0,timer=null,cooldownDeadline=0,pendingDeadline=0;
     const freeValues=[5000,10000,15000,20000,25000,30000],adValues=[20000,40000,60000,80000,100000];
+    const active=()=>result.isConnected&&document.getElementById('bikaNavPage')?.classList.contains('open')&&document.getElementById('dailyResult')===result;
+    const stopTimer=()=>{clearTimeout(timer);timer=null;};
+    function leavePage(){if(active())return;stopTimer();document.removeEventListener('bika:page',leavePage);}
+    document.addEventListener('bika:page',leavePage);
     function labels(values){disc.replaceChildren();disc.dataset.segments=String(values.length);values.forEach((v,i)=>{const el=document.createElement('span');el.style.setProperty('--angle',i*360/values.length+'deg');const label=document.createElement('b');label.textContent=v/1000+'K';el.append(label);disc.append(el);});}
     labels(freeValues);
-    function render(){free.textContent='FREE SPIN · '+(d?.freeAvailable?1:0)+'/1';ad.textContent=d?.rewardBlock?'WATCH AD · '+(d.adRemaining||0)+'/3':'ADS NOT AVAILABLE';free.disabled=busy||!d?.freeAvailable;ad.disabled=busy||!d?.rewardBlock||!!d.freeAvailable||!d.adRemaining||!!d.pending||!!d.cooldown;refresh.disabled=busy;}
-    async function status(){d=await api('/api/mini/daily/status');if(!result.isConnected)return;render();if(d.balance!=null)setBalance(d.balance);}
+    function render(){
+      if(!active())return;
+      free.textContent='FREE SPIN · '+(d?.freeAvailable?1:0)+'/1';
+      const remaining=d?.adRemaining||0;
+      const seconds=Math.max(0,Math.ceil((cooldownDeadline-Date.now())/1000));
+      const countdown=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+      ad.textContent=!d?.rewardBlock?'ADS NOT AVAILABLE':d.pending?'CONFIRMING · '+remaining+'/3':d.cooldown&&remaining?'WAIT '+countdown+' · '+remaining+'/3':'WATCH AD · '+remaining+'/3';
+      free.disabled=busy||!d?.freeAvailable;
+      ad.disabled=busy||!d?.rewardBlock||!!d.freeAvailable||!remaining||!!d.pending||!!d.cooldown;
+      refresh.disabled=busy;
+    }
+    function rewardMessage(reward){return '+'+Number(reward.amount).toLocaleString()+' Bal · Reward received!';}
+    function applyStatus(x){
+      const previous=d;
+      d=x;
+      cooldownDeadline=Date.now()+(x.cooldown?Math.max(0,Number(x.cooldownRemainingMs)||5000):0);
+      pendingDeadline=Date.now()+(x.pending?Math.max(0,Number(x.pendingRemainingMs)||10000):0);
+      if(!active())return;
+      if(x.balance!=null)setBalance(x.balance);
+      if(previous?.pending&&!x.pending){
+        result.textContent=x.lastReward?.claimId&&x.lastReward.claimId!==previous.lastReward?.claimId?rewardMessage(x.lastReward):'No new reward confirmed. Check availability.';
+      }
+      render();
+    }
+    async function status(){const x=await api('/api/mini/daily/status');applyStatus(x);return x;}
+    function schedule(){
+      stopTimer();
+      if(!active()||busy||!d?.rewardBlock||!d.adRemaining)return;
+      if(d.pending){
+        timer=setTimeout(autoStatus,Math.max(250,Math.min(10000,pendingDeadline-Date.now()+100)));
+      }else if(d.cooldown){
+        const left=cooldownDeadline-Date.now();
+        timer=setTimeout(()=>{if(!active()||busy)return;render();if(Date.now()>=cooldownDeadline)autoStatus();else schedule();},Math.max(100,Math.min(1000,left)));
+      }
+    }
+    async function autoStatus(){
+      if(!active()||busy)return;
+      stopTimer();busy=true;render();
+      let failed=false;
+      try{await status();}catch(e){failed=true;if(active())result.textContent=e.message;}
+      finally{busy=false;render();if(active()&&failed){timer=setTimeout(autoStatus,10000);}else schedule();}
+    }
     async function animate(amount,values){labels(values);const index=values.indexOf(amount);const target=(360-index*360/values.length)%360;rotation+=1440+(target-rotation%360+360)%360;disc.style.transform='rotate('+rotation+'deg)';await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:2850));}
-    async function run(task){if(busy)return;busy=true;render();try{await task();}catch(e){if(result.isConnected)result.textContent=e.message;}finally{busy=false;try{await status();}catch(e){if(result.isConnected)result.textContent=e.message;}render();}}
-    free.onclick=()=>run(async()=>{result.textContent='Spinning…';const x=await api('/api/mini/daily/free');await animate(x.amount,freeValues);if(!result.isConnected)return;setBalance(x.balance);result.textContent='+'+Number(x.amount).toLocaleString()+' Bal · Reward received!';});
-    ad.onclick=()=>run(async()=>{const sdk=await loadAds(),block=d.rewardBlock,controller=sdk.init({blockId:block});const started=await api('/api/mini/daily/ad/start');result.textContent='Watch the ad to receive your reward.';
-      try{await controller.show();}catch(e){result.textContent='Ad closed or unavailable. No client reward issued; check status.';return;}
-      result.textContent='Waiting for reward confirmation…';
-      for(let i=0;i<12&&result.isConnected;i++){const x=await api('/api/mini/daily/status');d=x;if(x.lastReward?.claimId===started.claimId){await animate(x.lastReward.amount,adValues);if(result.isConnected){setBalance(x.balance);result.textContent='+'+Number(x.lastReward.amount).toLocaleString()+' Bal · Reward received!';}return;}await new Promise(resolve=>setTimeout(resolve,1500));}
-      if(result.isConnected)result.textContent='Confirmation pending. Check reward status shortly.';
+    async function run(task){
+      if(busy||!active())return;
+      stopTimer();busy=true;render();
+      try{await task();}catch(e){if(active())result.textContent=e.message;}
+      finally{
+        if(active())try{await status();}catch(e){if(active())result.textContent=e.message;}
+        busy=false;render();schedule();
+      }
+    }
+    free.onclick=()=>run(async()=>{result.textContent='Spinning…';const x=await api('/api/mini/daily/free');await animate(x.amount,freeValues);if(!active())return;setBalance(x.balance);result.textContent=rewardMessage(x);});
+    ad.onclick=()=>run(async()=>{
+      const sdk=await loadAds(),block=d.rewardBlock,controller=sdk.init({blockId:block});
+      if(!active())return;
+      const started=await api('/api/mini/daily/ad/start');result.textContent='Watch the ad to receive your reward.';
+      if(!active())return;
+      try{await controller.show();}catch(e){if(active())result.textContent='Ad closed or unavailable. Checking for server confirmation.';return;}
+      if(active())result.textContent='Waiting for reward confirmation…';
+      for(let i=0;i<12&&active();i++){
+        const x=await status();
+        if(x.lastReward?.claimId===started.claimId){
+          await animate(x.lastReward.amount,adValues);
+          if(active()){setBalance(x.balance);result.textContent=rewardMessage(x.lastReward);}return;
+        }
+        await new Promise(resolve=>setTimeout(resolve,1500));
+      }
+      if(active())result.textContent='Confirmation pending. Checking automatically.';
     });
-    refresh.onclick=()=>run(async()=>{await status();result.textContent=d.pending?'Waiting for AdsGram confirmation.':d.lastReward?'Latest ad reward: +'+Number(d.lastReward.amount).toLocaleString()+' Bal':'Rewards updated.';});
-    try{await status();result.textContent=d.pending?'Waiting for AdsGram confirmation.':'Choose your daily reward.';}catch(e){result.textContent=e.message;}
+    refresh.onclick=()=>run(async()=>{await status();if(active())result.textContent=d.pending?'Waiting for AdsGram confirmation.':d.lastReward?'Latest ad reward: +'+Number(d.lastReward.amount).toLocaleString()+' Bal':'Rewards updated.';});
+    busy=true;
+    try{await status();if(active())result.textContent=d.pending?'Waiting for AdsGram confirmation.':d.cooldown&&d.lastReward?rewardMessage(d.lastReward):'Choose your daily reward.';}
+    catch(e){if(active())result.textContent=e.message;}
+    finally{busy=false;render();schedule();}
   }
+  window.bikaShowBalanceNotice = function(){
+    if(document.getElementById('bikaLowBalanceNotice'))return;
+    const panel=document.createElement('div');
+    panel.id='bikaLowBalanceNotice';
+    panel.setAttribute('role','dialog');
+    panel.setAttribute('aria-label','Insufficient balance');
+    const copies={
+      my:['လက်ကျန်ငွေမလုံလောက်ပါ။','App ထဲမှာ နေ့စဉ်လက်ဆောင်ရယူပါ။','Ads ကြည့်ပြီး တစ်ရက် 300K Bal အထိ ရနိုင်ပါတယ်။','🎁 Daily Bonus','ပိတ်မယ်'],
+      en:['Insufficient balance.','Claim your daily gift in the app.','Watch ads to earn up to 300K Bal per day.','🎁 Daily Bonus','Close']
+    };
+    const copy=copies[currentLocale]||copies.en;
+    const card=document.createElement('section');
+    card.className='bnp-card';
+    const title=document.createElement('h3');title.textContent=copy[0];card.append(title);
+    for(const line of copy.slice(1,3)){const p=document.createElement('p');p.textContent=line;card.append(p);}
+    const open=document.createElement('button');open.className='bnp-action';open.textContent=copy[3];open.onclick=()=>{panel.remove();daily();};
+    const close=document.createElement('button');close.className='bnp-action secondary';close.textContent=copy[4];close.onclick=()=>panel.remove();
+    card.append(open,close);panel.append(card);document.body.append(panel);
+  };
   function setupWeeklyPass() {
     const button = document.getElementById('weeklyAction');
     const label = document.getElementById('weeklyStatus');
@@ -544,9 +645,15 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       const start = getStartParam();
       if (start.startsWith('pay_')) transfer(start.slice(4));
       else if (start === 'pay') transfer();
+      else if (start === 'daily') daily();
     }
     finishSplash();
-    if (initData && !getStartParam()) entryAd().catch(()=>{});
+    if (initData) {
+      const start = getStartParam();
+      if (!start) entryAd('home').catch(()=>{});
+      else if(start==='daily') entryAd('daily').catch(()=>{});
+      else if(start==='pay'||start.startsWith('pay_')) entryAd('pay').catch(()=>{});
+    }
   }
   const script = document.createElement('script');
   script.src = CORE;
