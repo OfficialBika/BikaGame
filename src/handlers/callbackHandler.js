@@ -317,7 +317,7 @@ async function settleRpsChallenge(bot, challenge) {
       return editRpsChallengeHTML(
         bot,
         challenge,
-        '⚠️ <b>RPS Duel Cancelled</b>\n━━━━━━━━━━━━\nA player no longer has enough Bal. The transaction was rolled back, so no Bal was deducted.'
+        '❌ Insufficient balance.'
       );
     }
 
@@ -409,7 +409,7 @@ module.exports = (bot) => {
           return editRpsChallengeHTML(
             bot,
             challenge,
-            '⚠️ <b>RPS Challenge Failed</b>\nA player does not have enough Bal. No Bal was deducted.'
+            '❌ Insufficient balance.'
           );
         }
 
@@ -511,7 +511,7 @@ module.exports = (bot) => {
         const target = await getUser(challenge.targetUserId);
         if (!challenger || !target || Number(challenger.balance || 0) < challenge.bet || Number(target.balance || 0) < challenge.bet) {
           game.delDice(id);
-          return editChallengeHTML(bot, challenge, '⚠️ Challenge failed because a player has insufficient balance.');
+          return editChallengeHTML(bot, challenge, '❌ Insufficient balance.');
         }
         try {
           const treasury = await getTreasury();
@@ -526,6 +526,7 @@ module.exports = (bot) => {
           }
           return editChallengeHTML(bot, challenge, `🎲 <b>Dice Result</b>\n` + `${mentionHtml(challenge.challenger)} → <b>${result.d1}</b>\n` + `${mentionHtml(challenge.target)} → <b>${result.d2}</b>\n` + `🏆 Winner: ${result.winner === 'A' ? mentionHtml(challenge.challenger) : mentionHtml(challenge.target)}\n` + `✅ Winner gets: <b>${fmt(payout)}</b> ${COIN}`);
         } catch (err) {
+          if (/^(CHALLENGER|TARGET)_INSUFFICIENT$/.test(String(err?.message||err))) { game.delDice(id); return editChallengeHTML(bot,challenge,'❌ Insufficient balance.'); }
           return editChallengeHTML(bot, challenge, `⚠️ <b>Dice Duel Error</b>\n━━━━━━━━━━━━\n${String(err?.message || 'Settlement failed')}`);
         }
       });
@@ -550,7 +551,7 @@ module.exports = (bot) => {
         const target = await getUser(challenge.targetUserId);
         if (!challenger || !target || Number(challenger.balance || 0) < challenge.bet || Number(target.balance || 0) < challenge.bet) {
           game.delShan(id);
-          return editChallengeHTML(bot, challenge, '⚠️ Balance မလုံလောက်လို့ challenge failed.');
+          return editChallengeHTML(bot, challenge, '❌ Insufficient balance.');
         }
         try {
           const treasury = await getTreasury();
