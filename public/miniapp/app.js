@@ -433,7 +433,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       const sdk=await loadAds();
       if(!canShow())return;
       await sdk.init({blockId:d.entryBlock}).show();
-    }finally{if(payForm)for(const name of events)nav?.removeEventListener(name,onInteraction,true);}
+    }finally{if(payForm||dailyForm)for(const name of events)nav?.removeEventListener(name,onInteraction,true);}
   }
   async function daily(){
     openPage('Daily Bonus','<div class="bnp-kicker">BIKA REWARDS</div><h2 class="bnp-heading">Daily Bonus</h2><section class="bnp-card daily-neon-card"><div class="daily-prize-banner"><span>DAILY REWARDS</span><strong>Spin &amp; Collect</strong><small>Up to 330,000 Bal per day</small></div><div class="daily-wheel-wrap"><div class="daily-disc" id="dailyDisc"></div><div class="daily-hub"><span>★</span><small>BIKA</small></div><div class="daily-pointer"></div></div><div class="daily-result" id="dailyResult" role="status" aria-live="polite">Loading rewards…</div><div class="daily-actions"><button class="bnp-action" id="dailyFree" disabled>FREE SPIN · 0/1</button><button class="bnp-action secondary" id="dailyAd" disabled>WATCH AD · 0/3</button><button class="bnp-action secondary" id="dailyRefresh">CHECK REWARD STATUS</button></div><p class="daily-meta">Free: 5,000–30,000 Bal · Ads: 20,000–100,000 Bal<br>Resets at midnight Myanmar time.</p></section>');
