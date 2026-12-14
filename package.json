@@ -12,13 +12,15 @@
     "clear:db1-transactions": "node scripts/clear-db1-transactions.js",
     "db:storage": "node scripts/db-storage-report.js",
     "test:2d": "node --test src/services/twoDService.test.js",
-    "test": "node --test src/games/*.test.js test/*.test.js"
+    "test": "node --test src/games/*.test.js test/*.test.js",
+    "build:cloudflare": "node scripts/build-cloudflare-miniapp.cjs"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
     "mongodb": "^6.8.0",
-    "telegraf": "^4.16.3"
+    "telegraf": "^4.16.3",
+    "compression": "^1.8.1"
   },
   "engines": {
     "node": ">=18"
