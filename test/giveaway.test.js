@@ -3,11 +3,15 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {BANK,PRIZES,mask,matches,formatQuestion,origin,inRound,eligible}=require('../src/services/giveawayQuestions');
 test('question bank has unique answers, clues, masks and weighted prizes',()=>{
- assert.ok(BANK.length>=100);
+ assert.equal(BANK.length,1000);
  for(const key of ['answer','meaning']) assert.equal(new Set(BANK.map(q=>q[key])).size,BANK.length);
  assert.equal(new Set(BANK.map(q=>mask(q.answer))).size,BANK.length);
  assert.deepEqual([...new Set(BANK.map(q=>q.reward))].sort((a,b)=>a-b),PRIZES);
- assert.ok(BANK.filter(q=>q.reward<=400000).length/BANK.length>=0.75);
+ assert.equal(BANK.filter(q=>q.reward<=400000).length,500);
+ assert.equal(BANK.filter(q=>q.reward>=500000&&q.reward<=900000).length,300);
+ assert.equal(BANK.filter(q=>q.reward===1000000).length,200);
+ assert.deepEqual(PRIZES.map(p=>BANK.filter(q=>q.reward===p).length),[170,165,165,100,100,100,200]);
+ assert.equal(BANK.reduce((sum,q)=>sum+q.reward,0),559500000);
  for(let i=1;i<BANK.length;i++) assert.notEqual(BANK[i].reward,BANK[i-1].reward);
  for(const q of BANK) { assert.match(q.answer,/^[a-z]+$/); assert.ok(mask(q.answer).includes('_')); }
 });
