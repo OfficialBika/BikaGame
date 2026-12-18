@@ -33,3 +33,13 @@ test('only authentic linked discussion replies can match',()=>{
  assert.ok(!eligible({...m,from:{id:20,is_bot:true}}));
  assert.equal(origin({...root,is_automatic_forward:false},'-1001'),0);
 });
+
+test('channel question posts never disclose meaning clues',()=>{
+ for(const q of BANK) {
+  const post=formatQuestion(q,1);
+  assert.ok(!post.includes('Meaning:'));
+  assert.ok(!post.includes(q.meaning));
+  assert.ok(post.includes(mask(q.answer)));
+  assert.ok(post.includes(q.reward.toLocaleString('en-US')+' Bal'));
+ }
+});
