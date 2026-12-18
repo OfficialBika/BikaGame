@@ -1006,8 +1006,12 @@ const rows = [
 ];
 const PRIZES = [200000,300000,400000,500000,700000,900000,1000000];
 const BANK = Object.freeze(rows.map(([answer,reward,meaning]) => Object.freeze({answer,reward,meaning})));
+// Fixed, prevalidated masks: stable across restarts and future bank appends.
+const MASKS = Object.freeze(require('./giveawayMasks.json'));
 function mask(answer) {
-  return [...answer.toUpperCase()].map((letter,i) => i === 0 || i === answer.length-1 || i % 2 === 0 ? letter : '_').join(' ');
+  const word=String(answer).toLowerCase();
+  if(!Object.hasOwn(MASKS,word)) throw new Error('GIVEAWAY_MASK_MISSING: '+word);
+  return [...MASKS[word].toUpperCase()].join(' ');
 }
 function normalize(value) { return String(value ?? '').trim().toLowerCase(); }
 function matches(text, answer) { return typeof text === 'string' && normalize(text) === answer; }
