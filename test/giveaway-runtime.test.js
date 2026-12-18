@@ -1,0 +1,96 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const questions=require('../src/services/giveawayQuestions');
+
+function harness(){
+ let time=100000, serial=100, state=null, treasury={key:'treasury',ownerBalance:10000000,ownerUserId:1}, users=[], ledger=[], failLedger=false;
+ const posts=[], replies=[], notices=[];
+ const clone=x=>structuredClone(x);
+ class Clock extends Date { constructor(...a){super(...(a.length?a:[time]));} static now(){return time;} }
+ const get=(o,k)=>k.split('.').reduce((v,p)=>v?.[p],o);
+ const set=(o,k,v,remove=false)=>{const a=k.split('.'), last=a.pop();let p=o;for(const part of a)p=p[part]??={};if(remove)delete p[last];else p[last]=clone(v);};
+ const match=(o,q)=>Boolean(o)&&Object.entries(q).every(([k,v])=>{
+   if(k==='$or')return v.some(x=>match(o,x));
+   const x=get(o,k);
+   if(v&&typeof v==='object'&&!(v instanceof Date)){
+     return Object.entries(v).every(([op,b])=>op==='$in'?b.includes(x):op==='$gt'?x>b:op==='$gte'?x>=b:op==='$lte'?x<=b:op==='$exists'?(x!==undefined)===b:false);
+   }
+   return x===v;
+ });
+ const apply=(o,u,insert=false)=>{if(insert)for(const[k,v]of Object.entries(u.$setOnInsert||{}))set(o,k,v);for(const[k,v]of Object.entries(u.$set||{}))set(o,k,v);for(const[k,v]of Object.entries(u.$inc||{}))set(o,k,(get(o,k)||0)+v);for(const k of Object.keys(u.$unset||{}))set(o,k,null,true);};
+ const store={
+   findOne:async q=>match(state,q)?clone(state):null,
+   updateOne:async(q,u,opts={})=>{
+     if(!match(state,q)){if(!opts.upsert||state)return{modifiedCount:0};state={_id:q._id};apply(state,u,true);return{modifiedCount:0,upsertedCount:1};}
+     apply(state,u);return{modifiedCount:1};
+   }
+ };
+ const userCol={findOne:async q=>clone(users.find(u=>match(u,q))||null),updateOne:async(q,u)=>{const x=users.find(v=>match(v,q));if(!x)return{modifiedCount:0};apply(x,u);return{modifiedCount:1};}};
+ const treasuryCol={updateOne:async(q,u)=>{if(!match(treasury,q))return{modifiedCount:0};apply(treasury,u);return{modifiedCount:1};}};
+ const db={
+   getDb:()=>({collection:()=>store}),
+   col:name=>name==='users'?userCol:treasuryCol,
+   withRequiredTx:async f=>{const snapshot=clone({state,treasury,users,ledger});try{return await f({});}catch(e){({state,treasury,users,ledger}=snapshot);throw e;}}
+ };
+ const deps={
+   'node:crypto':require('node:crypto'),
+   '../config/database':db,'../config/env':{env:{OWNER_ID:1}},
+   './economyService':{ensureUser:async u=>{if(!users.some(x=>x.userId===u.id))users.push({_id:u.id,userId:u.id,balance:0,totalWon:0});}},
+   './treasuryService':{getTreasury:async()=>clone(treasury),isOwner:(ctx,t)=>ctx.from?.id===t.ownerUserId},
+   './transactionService':{logTx:async x=>{if(failLedger)throw Error('ledger unavailable');ledger.push(clone(x));}},
+   '../utils/logger':{error:()=>{}},'./giveawayQuestions':questions
+ };
+ const mod={exports:{}};
+ const source=fs.readFileSync(path.join(__dirname,'../src/services/giveawayService.js'),'utf8');
+ vm.runInNewContext(source+'\nmodule.exports.tick=tick;', {module:mod,require:n=>deps[n],Date:Clock,process:{env:{GW_CHANNEL_ID:'-1001'}},setInterval,clearInterval,Promise});
+ let middleware;
+ const bot={botInfo:{id:2,username:'bika'},use:f=>{middleware=f;},telegram:{
+   getChat:async()=>({type:'channel',id:-1001,linked_chat_id:-1002}),
+   getChatMember:async()=>({status:'administrator',can_post_messages:true}),
+   sendMessage:async(id,text,extra)=>{const message_id=++serial;if(String(id)==='-1001')posts.push({message_id,text});else if(String(id)==='-1002')replies.push({text,extra});else notices.push(text);return{message_id};},
+   editMessageText:async()=>{}
+ }};
+ mod.exports.register(bot);
+ const command=(action,id=1,type='private')=>middleware({update:{message:{text:'/gw '+action}},chat:{type},from:{id},reply:async text=>notices.push(text)},async()=>{});
+ const comment=(answer,id,messageId,other=false)=>{
+   const p=posts.at(-1), root={message_id:p.message_id+1000,chat:{id:-1002},text:p.text,is_automatic_forward:true,forward_origin:{type:'channel',chat:{id:-1001},message_id:other?p.message_id+1:p.message_id}};
+   return middleware({update:{message:{message_id:messageId,text:answer,chat:{id:-1002},from:{id,first_name:'Test'},reply_to_message:root}}},async()=>{});
+ };
+ return {command,comment,tick:()=>mod.exports.tick(bot),advance:n=>{time+=n;},state:()=>clone(state),users:()=>clone(users),ledger:()=>clone(ledger),treasury:()=>clone(treasury),posts,replies,notices,fail:x=>{failLedger=x;}};
+}
+test('owner-only start, first message ID wins, atomic payout, five rounds and cleanup',async()=>{
+ const h=harness();
+ await h.command('on',7); await h.command('on',1,'supergroup'); assert.equal(h.posts.length,0);
+ await h.command('on'); await h.command('on'); assert.equal(h.posts.length,1);
+ for(let i=0;i<5;i++){
+   const q=questions.BANK[i];
+   await h.comment(q.answer,99,200+i*10,true);
+   assert.equal(h.state().phase,'open');
+   await h.comment(q.answer.toUpperCase(),10,204+i*10);
+   await h.comment(q.answer,11,203+i*10);
+   await h.comment(q.answer,12,205+i*10);
+   h.advance(2001); await h.tick(); await h.tick();
+   assert.equal(h.ledger().length,i+1); assert.equal(h.ledger().at(-1).toUserId,11);
+   assert.equal(h.replies.at(-1).extra.reply_parameters.message_id,203+i*10);
+   assert.equal(h.state().round,undefined);
+   assert.equal(h.posts.length,i+1);
+   if(i<4){h.advance(179999);await h.tick();assert.equal(h.posts.length,i+1);h.advance(1);await h.tick();assert.equal(h.posts.length,i+2);}
+ }
+ assert.equal(h.state().enabled,false);assert.equal(h.state().phase,'idle');assert.equal(h.state().cursor,5);
+ assert.equal(h.users().find(u=>u.userId===11).balance,questions.BANK.slice(0,5).reduce((a,q)=>a+q.reward,0));
+ await h.command('on');assert.equal(h.state().cursor,6);assert.equal(h.posts.length,6);
+});
+test('transaction rollback and retry retain winner, OFF prevents subsequent round',async()=>{
+ const h=harness();await h.command('on');
+ await h.comment('toolkit',21,201);
+ h.advance(2001);h.fail(true);await assert.rejects(h.tick(),/ledger unavailable/);
+ assert.equal(h.ledger().length,0);assert.equal(h.users()[0].balance,0);assert.equal(h.treasury().ownerBalance,10000000);
+ assert.equal(h.state().phase,'paying');
+ await h.command('off');h.fail(false);await h.tick();await h.tick();
+ assert.equal(h.ledger().length,1);assert.equal(h.users()[0].balance,200000);assert.equal(h.state().phase,'idle');assert.equal(h.state().round,undefined);
+ h.advance(180000);await h.tick();assert.equal(h.posts.length,1);
+});

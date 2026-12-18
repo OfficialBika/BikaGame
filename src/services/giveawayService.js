@@ -1,0 +1,228 @@
+'use strict';
+
+const { randomUUID } = require('node:crypto');
+const { getDb, withRequiredTx, col } = require('../config/database');
+const { env } = require('../config/env');
+const { ensureUser } = require('./economyService');
+const { getTreasury, isOwner } = require('./treasuryService');
+const { logTx } = require('./transactionService');
+const logger = require('../utils/logger');
+const { BANK, matches, formatQuestion, origin, inRound, eligible } = require('./giveawayQuestions');
+
+const ID = 'word-giveaway-v1';
+const DELAY = 180000;
+const ORDER_WINDOW = 2000;
+const MAX_ROUNDS = 5;
+let queue = Promise.resolve();
+let timer = null;
+let scheduled = false;
+let discussionHint = null;
+let active = null;
+const store = () => getDb().collection('giveaway_state');
+const read = () => store().findOne({ _id: ID });
+const roundFilter = (s, phase) => ({ _id: ID, 'round.token': s.round.token, phase });
+function serialize(work) {
+  const result = queue.then(work);
+  queue = result.catch(() => {});
+  return result;
+}
+function report(err) { logger.error('Word giveaway: '+String(err?.message || err)); }
+async function ownerNotice(bot, text) {
+  try { await bot.telegram.sendMessage(env.OWNER_ID, text); } catch (err) { report(err); }
+}
+async function finishOpen(bot, s, reason) {
+  const result = await store().updateOne(roundFilter(s,s.phase), {
+    $set: { enabled:false, phase:'idle' }, $unset:{ round:'', nextAt:'', channelId:'', discussionId:'', completed:'' }
+  });
+  if (result.modifiedCount) { active=false; discussionHint=null; }
+  if (result.modifiedCount && s.round.channelMessageId) {
+    try { await bot.telegram.editMessageText(s.round.channelId,s.round.channelMessageId,undefined,s.round.post+'\n\n⛔ Giveaway ရပ်ဆိုင်းထားပါသည်။'); } catch (err) { report(err); }
+  }
+  if (result.modifiedCount && reason) await ownerNotice(bot, reason);
+}
+async function resolveChat(bot) {
+  const configured = String(process.env.GW_CHANNEL_ID || '').trim();
+  if (!configured) throw new Error('GW_CHANNEL_ID is missing');
+  const channel = await bot.telegram.getChat(configured);
+  if (channel.type !== 'channel' || !channel.linked_chat_id) throw new Error('Giveaway channel must have a linked discussion group');
+  const channelId = String(channel.id), discussionId = String(channel.linked_chat_id);
+  if (process.env.GW_DISCUSSION_CHAT_ID && String(process.env.GW_DISCUSSION_CHAT_ID).trim() !== discussionId) throw new Error('GW_DISCUSSION_CHAT_ID does not match the linked group');
+  const botId = bot.botInfo?.id || (await bot.telegram.getMe()).id;
+  const [a,b] = await Promise.all([bot.telegram.getChatMember(channelId,botId),bot.telegram.getChatMember(discussionId,botId)]);
+  if (!(a.status==='creator'||(a.status==='administrator'&&a.can_post_messages))) throw new Error('Bot must be channel admin with Post Messages');
+  if (!['creator','administrator'].includes(b.status)) throw new Error('Bot must be discussion group admin to receive all comments');
+  return {channelId,discussionId};
+}
+async function publish(bot,s) {
+  const q = BANK[s.cursor];
+  if (!q) {
+    const done=await store().updateOne({_id:ID,phase:'waiting',enabled:true,cursor:s.cursor},{$set:{enabled:false,phase:'idle'},$unset:{nextAt:'',channelId:'',discussionId:'',completed:''}});
+    if(done.modifiedCount) await ownerNotice(bot,'Giveaway OFF: unique question bank exhausted. Append new questions before restarting.');
+    return;
+  }
+  const treasury=await getTreasury();
+  if (!treasury || Number(treasury.ownerBalance)<q.reward || treasury.maintenanceMode) {
+    const done=await store().updateOne({_id:ID,phase:'waiting',enabled:true,cursor:s.cursor},{$set:{enabled:false,phase:'idle'},$unset:{nextAt:'',channelId:'',discussionId:'',completed:''}});
+    if(done.modifiedCount) await ownerNotice(bot,'Giveaway OFF: treasury balance insufficient or maintenance is active.');
+    return;
+  }
+  const round={token:randomUUID(),answer:q.answer,reward:q.reward,post:formatQuestion(q,s.completed+1),channelId:s.channelId,discussionId:s.discussionId,createdAt:new Date()};
+  const result=await store().updateOne({_id:ID,enabled:true,phase:'waiting',cursor:s.cursor},{$set:{phase:'publishing',round},$inc:{cursor:1},$unset:{nextAt:''}});
+  if(!result.modifiedCount) return;
+  // A failed/ambiguous send must never be automatically retried: the channel
+  // may already have received the post. An automatic forward can reconcile it.
+  try {
+    const sent=await bot.telegram.sendMessage(round.channelId,round.post);
+    await store().updateOne({_id:ID,'round.token':round.token,phase:'publishing'},{$set:{phase:'open','round.channelMessageId':Number(sent.message_id)}});
+  } catch(err) { report(err); }
+}
+async function reconcile(s,message) {
+  const root=message.is_automatic_forward ? message : message.reply_to_message;
+  const channelMessageId=origin(root,s.round.channelId);
+  if (!channelMessageId || String(root?.chat?.id || message.chat.id)!==s.round.discussionId || root.text!==s.round.post) return s;
+  if (s.round.channelMessageId && s.round.channelMessageId!==channelMessageId) return s;
+  await store().updateOne({_id:ID,'round.token':s.round.token,phase:{$in:['publishing','open','candidate']}},{$set:{'round.channelMessageId':channelMessageId,'round.rootId':Number(root.message_id)}});
+  await store().updateOne(roundFilter(s,'publishing'),{$set:{phase:'open'}});
+  return read();
+}
+async function accept(s,message) {
+  if (!s?.enabled || !s.round || !['open','candidate'].includes(s.phase) || !eligible(message) || !inRound(message,s.round) || !matches(message.text,s.round.answer)) return;
+  const candidate={messageId:Number(message.message_id),user:{id:message.from.id,first_name:message.from.first_name || '',last_name:message.from.last_name || '',username:message.from.username || null}};
+  if(!Number.isSafeInteger(candidate.messageId)||candidate.messageId<=0) return;
+  // Telegram group message IDs define order. Briefly allow reordered webhook
+  // deliveries to replace a later candidate before locking the winner.
+  const initial=await store().updateOne({_id:ID,enabled:true,'round.token':s.round.token,phase:'open'},{$set:{phase:'candidate','round.candidate':candidate,'round.chooseAt':new Date(Date.now()+ORDER_WINDOW)}});
+  if(!initial.modifiedCount) await store().updateOne({_id:ID,enabled:true,'round.token':s.round.token,phase:'candidate','round.candidate.messageId':{$gt:candidate.messageId},'round.chooseAt':{$gt:new Date()}},{$set:{'round.candidate':candidate}});
+}
+async function pay(s) {
+  // Lock the selected candidate before user creation or balance operations.
+  if(s.phase==='candidate') {
+    const lock=await store().updateOne({...roundFilter(s,'candidate'),'round.chooseAt':{$lte:new Date()}},{$set:{phase:'paying'}});
+    if(!lock.modifiedCount) return;
+    s=await read();
+  }
+  if(s?.phase!=='paying') return;
+  const round=s.round;
+  await ensureUser(round.candidate.user);
+  await withRequiredTx(async session=>{
+    const opts={session};
+    const current=await store().findOne(roundFilter(s,'paying'),opts);
+    if(!current) return;
+    const winner=current.round.candidate.user.id;
+    const amount=current.round.reward;
+    // The state transition, treasury debit, user credit and ledger outbox
+    // commit in the SAME DB1 transaction. No retry can pay twice.
+    const changed=await store().updateOne(roundFilter(s,'paying'),{$set:{phase:'paid','round.paidAt':new Date()}},opts);
+    if(!changed.modifiedCount) throw new Error('GIVEAWAY_STATE_CHANGED');
+    const debit=await col('treasury').updateOne({key:'treasury',ownerBalance:{$gte:amount}},{$inc:{ownerBalance:-amount},$set:{updatedAt:new Date()}},opts);
+    if(!debit.modifiedCount) throw new Error('GIVEAWAY_TREASURY_INSUFFICIENT');
+    const user=await col('users').findOne({userId:{$in:[winner,String(winner)]}},opts);
+    if(!user) throw new Error('GIVEAWAY_USER_NOT_FOUND');
+    const credit=await col('users').updateOne({_id:user._id},{$inc:{balance:amount,totalWon:amount},$set:{updatedAt:new Date()}},opts);
+    if(!credit.modifiedCount) throw new Error('GIVEAWAY_CREDIT_FAILED');
+    await logTx({type:'giveaway_win',fromUserId:'TREASURY',toUserId:user.userId,amount,meta:{source:'channel_word_giveaway'}},opts);
+  });
+}
+function escapeHtml(s) { return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+async function notify(bot,s) {
+  const r=s.round, c=r.candidate, now=new Date();
+  const lease=randomUUID();
+  const claimed=await store().updateOne({...roundFilter(s,'paid'),$or:[{'round.notifyUntil':{$exists:false}},{'round.notifyUntil':{$lte:now}}]},{$set:{'round.notifyUntil':new Date(Date.now()+60000),'round.notifyLease':lease}});
+  if(!claimed.modifiedCount) return;
+  const name=escapeHtml([c.user.first_name,c.user.last_name].filter(Boolean).join(' ') || 'Winner');
+  const text='🎉 <b>GIVEAWAY WINNER</b>\n━━━━━━━━━━━━━━━━\n👤 Winner: <a href="tg://user?id='+c.user.id+'">'+name+'</a>\n✅ Answer: <b>'+r.answer.toUpperCase()+'</b>\n💰 Reward: <b>+'+r.reward.toLocaleString('en-US')+' Bal</b>\n\nဆုငွေကို Balance ထဲ ထည့်သွင်းပေးပြီးပါပြီ။';
+  try {
+    await bot.telegram.sendMessage(r.discussionId,text,{parse_mode:'HTML',reply_parameters:{message_id:c.messageId,allow_sending_without_reply:true}});
+  } catch(err) {
+    // Retry notification only, never the financial transaction.
+    report(err); return;
+  }
+  try { await bot.telegram.editMessageText(r.channelId,r.channelMessageId,undefined,r.post+'\n\n✅ ဆုရရှိသူ ထွက်ပေါ်ပြီးပါပြီ။\nAnswer: '+r.answer.toUpperCase()); } catch(err) { report(err); }
+  const done=s.completed+1;
+  // Read enabled again: /gw off must cancel the next round, not undo a payout.
+  const current=await read();
+  if(current?.round?.token!==r.token) return;
+  const next=Boolean(current.enabled && done<MAX_ROUNDS && current.cursor<BANK.length);
+  const filter={...roundFilter(s,'paid'),'round.notifyLease':lease,enabled:current.enabled};
+  const result=await store().updateOne(filter,next?{$set:{phase:'waiting',completed:done,nextAt:new Date(new Date(r.paidAt).getTime()+DELAY)},$unset:{round:''}}:{$set:{enabled:false,phase:'idle'},$unset:{round:'',nextAt:'',completed:'',channelId:'',discussionId:''}});
+  if(result.modifiedCount) {
+    active=next;
+    if(!next) { discussionHint=null; await ownerNotice(bot,'Giveaway OFF — '+done+'/5 rounds completed.'); }
+  }
+}
+async function tick(bot) {
+  let s=await read();
+  active=Boolean(s && s.phase!=='idle');
+  if(!active) { discussionHint=null; return; }
+  if(s.discussionId) discussionHint=s.discussionId;
+  if(s.phase==='waiting' && s.enabled && new Date(s.nextAt).getTime()<=Date.now()) return publish(bot,s);
+  if(s.phase==='publishing' && Date.now()-new Date(s.round.createdAt).getTime()>120000) return finishOpen(bot,s,'Giveaway OFF: channel delivery could not be confirmed. Check the channel before restarting.');
+  if(s.phase==='paying' || (s.phase==='candidate' && new Date(s.round.chooseAt).getTime()<=Date.now())) {
+    await pay(s); s=await read();
+  }
+  if(s?.phase==='paid') await notify(bot,s);
+}
+async function command(bot,ctx,action) {
+  if(ctx.chat?.type!=='private') return;
+  const treasury=await getTreasury();
+  if(!isOwner(ctx,treasury)) return;
+  const s=await read();
+  if(action==='off') {
+    if(s?.round && ['candidate','paying','paid'].includes(s.phase)) {
+      await store().updateOne({_id:ID},{$set:{enabled:false}});
+      return ctx.reply('🛑 Giveaway OFF — already selected winner will be paid; no new round.');
+    }
+    if(s?.round) await finishOpen(bot,s);
+    else if(s) await store().updateOne({_id:ID},{$set:{enabled:false,phase:'idle'},$unset:{round:'',nextAt:'',completed:'',channelId:'',discussionId:''}});
+    return ctx.reply('🛑 Giveaway OFF');
+  }
+  if(action!=='on') return ctx.reply('Usage: /gw on | /gw off\nStatus: '+(s?.enabled?'ON':'OFF')+' ('+(s?.phase||'idle')+')');
+  if(s?.enabled || (s && s.phase!=='idle')) return ctx.reply('Giveaway already active or finishing a previous winner.');
+  const cursor=s?.cursor||0;
+  if(BANK.length-cursor<MAX_ROUNDS) return ctx.reply('Giveaway OFF: fewer than five unused questions remain.');
+  if(treasury.maintenanceMode) return ctx.reply('Giveaway OFF: maintenance mode.');
+  const budget=BANK.slice(cursor,cursor+MAX_ROUNDS).reduce((sum,q)=>sum+q.reward,0);
+  if(Number(treasury.ownerBalance)<budget) return ctx.reply('Giveaway OFF: Treasury needs '+budget.toLocaleString('en-US')+' Bal for these 5 rounds.');
+  let chats;
+  try { chats=await resolveChat(bot); } catch(err) { return ctx.reply('Giveaway OFF: '+String(err?.message||err)); }
+  await store().updateOne({_id:ID},{$setOnInsert:{cursor:0,phase:'idle',enabled:false}},{upsert:true});
+  const started=await store().updateOne({_id:ID,phase:'idle',enabled:false,cursor},{$set:{...chats,enabled:true,phase:'waiting',completed:0,nextAt:new Date()}});
+  if(!started.modifiedCount) return ctx.reply('Giveaway already active.');
+  discussionHint=chats.discussionId;
+  active=true;
+  await ctx.reply('🟢 Giveaway ON — 5 rounds, 3-minute interval after each winner.');
+  await tick(bot);
+}
+function register(bot) {
+  bot.use(async(ctx,next)=>{
+    const m=ctx.update?.message;
+    const text=m?.text||'';
+    const cmd=/^\/gw(?:@([a-zA-Z0-9_]+))?(?:\s+(\S+))?\s*$/i.exec(text);
+    if(cmd && (!cmd[1]||cmd[1].toLowerCase()===String(bot.botInfo?.username||'').toLowerCase())) {
+      try { await serialize(()=>command(bot,ctx,String(cmd[2]||'').toLowerCase())); } catch(err) { report(err); await ctx.reply('Giveaway error; check server logs.'); }
+      return;
+    }
+    if(!m || !discussionHint || String(m.chat?.id)!==discussionHint || (!m.is_automatic_forward && !eligible(m))) return next();
+    try {
+      await serialize(async()=>{
+        let s=await read();
+        if(!s?.enabled||!s.round||!['publishing','open','candidate'].includes(s.phase)) return;
+        if(m.is_automatic_forward||m.reply_to_message?.is_automatic_forward) s=await reconcile(s,m);
+        await accept(s,m);
+      });
+    } catch(err) { report(err); }
+    return next();
+  });
+}
+async function start(bot) {
+  if(timer) return;
+  try { const s=await read(); discussionHint=s?.discussionId||null; active=Boolean(s && s.phase!=='idle'); } catch(err) { active=null; report(err); }
+  timer=setInterval(()=>{
+    if(scheduled || active===false) return;
+    scheduled=true;
+    serialize(()=>tick(bot)).catch(report).finally(()=>{scheduled=false;});
+  },500);
+  timer.unref?.();
+}
+function stop() { if(timer) clearInterval(timer); timer=null; }
+module.exports={register,start,stop};
