@@ -16,7 +16,7 @@ test('question bank has unique answers, clues, masks and weighted prizes',()=>{
  for(const q of BANK) { assert.match(q.answer,/^[a-z]+$/); assert.ok(mask(q.answer).includes('_')); }
 });
 test('case-insensitive exact answer and masked prompt',()=>{
- assert.equal(mask('toolkit'),'_ _ O _ _ I _');
+ assert.equal(mask('toolkit'),'T _ _ _ K _ _');
  for(const a of ['Toolkit','TOOLKIT',' toolkit ']) assert.ok(matches(a,'toolkit'));
  for(const a of ['tool kit','toolkit!','toolkits','my toolkit']) assert.ok(!matches(a,'toolkit'));
  assert.ok(!formatQuestion(BANK[0],1).toLowerCase().includes('toolkit'));
@@ -62,6 +62,7 @@ test('harder masks reveal fewer letters, are unique, and identify only one bank 
   const shown=letters.filter(c=>c!=='_').length;
   const oldShown=oldMask(q.answer).split(' ').filter(c=>c!=='_').length;
   assert.equal(letters.length,q.answer.length);
+  assert.equal(letters[0],q.answer[0].toUpperCase(),'first letter must always be visible');
   assert.ok(shown>=2&&shown<letters.length);
   assert.ok(shown<=oldShown);
   assert.ok(!oldMasks.has(pattern),'mask repeats a previous format: '+q.answer);
@@ -71,8 +72,8 @@ test('harder masks reveal fewer letters, are unique, and identify only one bank 
   oldTotal+=oldShown;newTotal+=shown;
   if(shown===oldShown)unchanged++;
  }
- assert.deepEqual(histogram,{2:825,3:151,4:24});
- assert.equal(oldTotal,4393);assert.equal(newTotal,2199);
- assert.equal(unchanged,3);
- assert.ok(newTotal<=oldTotal*0.51);
+ assert.deepEqual(histogram,{2:747,3:229,4:24});
+ assert.equal(oldTotal,4393);assert.equal(newTotal,2277);
+ assert.equal(unchanged,18);
+ assert.ok(newTotal<=oldTotal*0.52);
 });
