@@ -5,6 +5,13 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const questions=require('../src/services/giveawayQuestions');
+// Load the actual treasury model against a strict DB stub, so the tests cannot
+// accidentally treat an unrelated collection as the existing Bot Bank.
+function loadTreasuryModel(db){
+ const m={exports:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/models/treasuryModel.js'),'utf8'),{module:m,require:n=>{assert.equal(n,'../config/database');return db;}});
+ return m.exports;
+}
 
 function harness(){
  let time=100000, serial=100, state=null, treasury={key:'treasury',ownerBalance:10000000,ownerUserId:1}, users=[], ledger=[], failLedger=false;
@@ -30,17 +37,18 @@ function harness(){
    }
  };
  const userCol={findOne:async q=>clone(users.find(u=>match(u,q))||null),updateOne:async(q,u)=>{const x=users.find(v=>match(v,q));if(!x)return{modifiedCount:0};apply(x,u);return{modifiedCount:1};}};
- const treasuryCol={updateOne:async(q,u)=>{if(!match(treasury,q))return{modifiedCount:0};apply(treasury,u);return{modifiedCount:1};}};
+ const treasuryCol={findOne:async q=>match(treasury,q)?clone(treasury):null,updateOne:async(q,u)=>{if(!match(treasury,q))return{modifiedCount:0};apply(treasury,u);return{modifiedCount:1};}};
  const db={
    getDb:()=>({collection:()=>store}),
-   col:name=>name==='users'?userCol:treasuryCol,
+   col:name=>{if(name==='users')return userCol;if(name==='config')return treasuryCol;throw Error('WRONG_COLLECTION:'+name);},
    withRequiredTx:async f=>{const snapshot=clone({state,treasury,users,ledger});try{return await f({});}catch(e){({state,treasury,users,ledger}=snapshot);throw e;}}
  };
  const deps={
    'node:crypto':require('node:crypto'),
    '../config/database':db,'../config/env':{env:{OWNER_ID:1}},
+   '../models/treasuryModel':loadTreasuryModel(db),
    './economyService':{ensureUser:async u=>{if(!users.some(x=>x.userId===u.id))users.push({_id:u.id,userId:u.id,balance:0,totalWon:0});}},
-   './treasuryService':{getTreasury:async()=>clone(treasury),isOwner:(ctx,t)=>ctx.from?.id===t.ownerUserId},
+   './treasuryService':{getTreasury:async()=>loadTreasuryModel(db).collection().findOne({key:'treasury'}),isOwner:(ctx,t)=>ctx.from?.id===t.ownerUserId},
    './transactionService':{logTx:async x=>{if(failLedger)throw Error('ledger unavailable');ledger.push(clone(x));}},
    '../utils/logger':{error:()=>{}},'./giveawayQuestions':questions
  };
@@ -122,5 +130,13 @@ test('legacy insufficient payout backs off and retains winner until bank is fund
  h.bank(200000);await h.command('retry',99);assert.equal(h.ledger().length,0);
  await h.command('retry');await h.tick();assert.equal(h.ledger().length,1);
  assert.equal(h.users()[0].balance,200000);assert.equal(h.treasury().ownerBalance,0);
+ assert.equal(h.state().round,undefined);
+});
+
+test('existing pre-fix winner is paid from the real config-backed bank',async()=>{
+ const h=harness();await h.command('on');h.legacy();h.bank(222699336);
+ await h.comment('TOOLKIT',21,201);h.advance(2001);await h.tick();await h.tick();
+ assert.equal(h.ledger().length,1);assert.equal(h.users()[0].balance,200000);
+ assert.equal(h.treasury().ownerBalance,222499336);assert.equal(h.replies.length,1);
  assert.equal(h.state().round,undefined);
 });

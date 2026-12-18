@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { getDb, withRequiredTx, col } = require('../config/database');
 const { env } = require('../config/env');
 const { ensureUser } = require('./economyService');
+const treasuryModel = require('../models/treasuryModel');
 const { getTreasury, isOwner } = require('./treasuryService');
 const { logTx } = require('./transactionService');
 const logger = require('../utils/logger');
@@ -45,7 +46,7 @@ async function finishOpen(bot, s, reason) {
       if(!Number.isSafeInteger(held)||held!==current.round.reward||held<=0) throw new Error('GIVEAWAY_INVALID_RESERVATION');
       const changed=await store().updateOne(roundFilter(s,s.phase),update,opts);
       if(!changed.modifiedCount) return changed;
-      const refund=await col('treasury').updateOne({key:'treasury'},{$inc:{ownerBalance:held},$set:{updatedAt:new Date()}},opts);
+      const refund=await treasuryModel.collection().updateOne({key:'treasury'},{$inc:{ownerBalance:held},$set:{updatedAt:new Date()}},opts);
       if(!refund.modifiedCount) throw new Error('GIVEAWAY_REFUND_FAILED');
       return changed;
     });
@@ -92,7 +93,7 @@ async function publish(bot,s) {
       const opts={session};
       const changed=await store().updateOne(filter,{$set:{phase:'publishing',round},$inc:{cursor:1},$unset:{nextAt:''}},opts);
       if(!changed.modifiedCount) return changed;
-      const debit=await col('treasury').updateOne({key:'treasury',ownerBalance:{$gte:q.reward},maintenanceMode:{$ne:true}},{$inc:{ownerBalance:-q.reward},$set:{updatedAt:new Date()}},opts);
+      const debit=await treasuryModel.collection().updateOne({key:'treasury',ownerBalance:{$gte:q.reward},maintenanceMode:{$ne:true}},{$inc:{ownerBalance:-q.reward},$set:{updatedAt:new Date()}},opts);
       if(!debit.modifiedCount) throw new Error(TREASURY_ERROR);
       return changed;
     });
@@ -153,7 +154,7 @@ async function pay(s) {
     // Existing rounds created before this fix have no reservation. Debit only
     // those legacy rounds; never debit an already-funded round a second time.
     if(held==null) {
-      const debit=await col('treasury').updateOne({key:'treasury',ownerBalance:{$gte:amount}},{$inc:{ownerBalance:-amount},$set:{updatedAt:new Date()}},opts);
+      const debit=await treasuryModel.collection().updateOne({key:'treasury',ownerBalance:{$gte:amount}},{$inc:{ownerBalance:-amount},$set:{updatedAt:new Date()}},opts);
       if(!debit.modifiedCount) throw new Error(TREASURY_ERROR);
     }
     const user=await col('users').findOne({userId:{$in:[winner,String(winner)]}},opts);
