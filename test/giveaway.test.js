@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {BANK,PRIZES,mask,matches,formatQuestion,origin,inRound,eligible}=require('../src/services/giveawayQuestions');
+const {BANK,PRIZES,mask,matches,formatQuestion,revealHint,origin,inRound,eligible}=require('../src/services/giveawayQuestions');
 test('question bank has unique answers, clues, masks and weighted prizes',()=>{
  assert.equal(BANK.length,1000);
  for(const key of ['answer','meaning']) assert.equal(new Set(BANK.map(q=>q[key])).size,BANK.length);
@@ -76,4 +76,20 @@ test('harder masks reveal fewer letters, are unique, and identify only one bank 
  assert.equal(oldTotal,4393);assert.equal(newTotal,2277);
  assert.equal(unchanged,18);
  assert.ok(newTotal<=oldTotal*0.52);
+});
+
+test('all bank prompts reveal exactly one additional matching letter per hint, never the whole answer',()=>{
+ for(const q of BANK){
+  let post=formatQuestion(q,1),letters=post.split('\n')[4].split(' ');
+  while(letters.filter(c=>c==='_').length>1){
+   const next=revealHint(post,q.answer);
+   const after=next.post.split('\n')[4].split(' ');
+   assert.equal(after.filter((c,i)=>c!==letters[i]).length,1);
+   assert.ok(after.every((c,i)=>c==='_'||c===q.answer[i].toUpperCase()));
+   assert.equal(next.last,after.filter(c=>c==='_').length===1);
+   assert.deepEqual(next.post.split('\n').filter((_,i)=>i!==4),post.split('\n').filter((_,i)=>i!==4));
+   post=next.post;letters=after;
+  }
+  assert.equal(revealHint(post,q.answer),null);
+ }
 });

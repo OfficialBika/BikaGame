@@ -1018,6 +1018,20 @@ function matches(text, answer) { return typeof text === 'string' && normalize(te
 function formatQuestion(q,n) {
   return ['🎁 BIKA WORD GIVEAWAY', '━━━━━━━━━━━━━━━━', '🧩 Round '+n+'/5', '', mask(q.answer), '', '🏆 Reward: '+q.reward.toLocaleString('en-US')+' Bal', '', 'အဖြေမှန်ကို Comment မှာ ရေးပေးပါ။', 'ပထမဆုံး မှန်သူတစ်ဦးသာ ဆုရပါမယ်။'].join('\n');
 }
+// Edit the stored prompt, not a regenerated mask: in-flight rounds may use
+// an older format. Keep one blank so the answer is never given away outright.
+function revealHint(post,answer) {
+  const lines=String(post).split('\n');
+  const word=String(answer).toUpperCase();
+  const letters=(lines[4]||'').split(' ');
+  if(letters.length!==word.length||letters.some((c,i)=>c!=='_'&&c!==word[i])) throw new Error('GIVEAWAY_INVALID_PROMPT');
+  const blanks=letters.filter(c=>c==='_').length;
+  if(blanks<=1) return null;
+  const index=letters.indexOf('_');
+  letters[index]=word[index];
+  lines[4]=letters.join(' ');
+  return {post:lines.join('\n'),last:blanks===2};
+}
 function origin(message, channelId) {
   const o=message?.forward_origin;
   if (!message?.is_automatic_forward) return 0;
@@ -1034,4 +1048,4 @@ function inRound(message, round) {
 function eligible(message) {
   return Boolean(message?.from?.id && !message.from.is_bot && !message.sender_chat && !message.is_automatic_forward && typeof message.text==='string');
 }
-module.exports={BANK,PRIZES,mask,matches,formatQuestion,origin,inRound,eligible};
+module.exports={BANK,PRIZES,mask,matches,formatQuestion,revealHint,origin,inRound,eligible};

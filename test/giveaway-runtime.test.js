@@ -15,7 +15,8 @@ function loadTreasuryModel(db){
 
 function harness(){
  let time=100000, serial=100, state=null, treasury={key:'treasury',ownerBalance:10000000,ownerUserId:1}, users=[], ledger=[], failLedger=false;
- const posts=[], replies=[], notices=[];
+ const posts=[], replies=[], notices=[], edits=[];
+ let editMode='ok';
  const clone=x=>structuredClone(x);
  class Clock extends Date { constructor(...a){super(...(a.length?a:[time]));} static now(){return time;} }
  const get=(o,k)=>k.split('.').reduce((v,p)=>v?.[p],o);
@@ -60,15 +61,22 @@ function harness(){
    getChat:async()=>({type:'channel',id:-1001,linked_chat_id:-1002}),
    getChatMember:async()=>({status:'administrator',can_post_messages:true}),
    sendMessage:async(id,text,extra)=>{const message_id=++serial;if(String(id)==='-1001')posts.push({message_id,text});else if(String(id)==='-1002')replies.push({text,extra});else notices.push(text);return{message_id};},
-   editMessageText:async()=>{}
+   editMessageText:async(id,messageId,inline,text)=>{
+     edits.push({id,messageId,text});
+     const p=posts.find(x=>x.message_id===messageId);
+     if(editMode==='fail')throw Error('temporary edit failure');
+     if(p.text===text)throw Error('Bad Request: message is not modified');
+     p.text=text;
+     if(editMode==='uncertain')throw Error('response lost after edit');
+   }
  }};
  mod.exports.register(bot);
  const command=(action,id=1,type='private')=>middleware({update:{message:{text:'/gw '+action}},chat:{type},from:{id},reply:async text=>notices.push(text)},async()=>{});
- const comment=(answer,id,messageId,other=false)=>{
-   const p=posts.at(-1), root={message_id:p.message_id+1000,chat:{id:-1002},text:p.text,is_automatic_forward:true,forward_origin:{type:'channel',chat:{id:-1001},message_id:other?p.message_id+1:p.message_id}};
+ const comment=(answer,id,messageId,other=false,oldText)=>{
+   const p=posts.at(-1), root={message_id:p.message_id+1000,chat:{id:-1002},text:oldText??p.text,is_automatic_forward:true,forward_origin:{type:'channel',chat:{id:-1001},message_id:other?p.message_id+1:p.message_id}};
    return middleware({update:{message:{message_id:messageId,text:answer,chat:{id:-1002},from:{id,first_name:'Test'},reply_to_message:root}}},async()=>{});
  };
- return {command,comment,tick:()=>mod.exports.tick(bot),advance:n=>{time+=n;},state:()=>clone(state),users:()=>clone(users),ledger:()=>clone(ledger),treasury:()=>clone(treasury),posts,replies,notices,fail:x=>{failLedger=x;},bank:n=>{treasury.ownerBalance=n;},legacy:()=>{treasury.ownerBalance+=state.round.reservedReward;delete state.round.reservedReward;}};
+ return {command,comment,tick:()=>mod.exports.tick(bot),advance:n=>{time+=n;},state:()=>clone(state),users:()=>clone(users),ledger:()=>clone(ledger),treasury:()=>clone(treasury),posts,replies,notices,edits,editMode:x=>{editMode=x;},oldRound:()=>{delete state.round.nextHintAt;},fail:x=>{failLedger=x;},bank:n=>{treasury.ownerBalance=n;},legacy:()=>{treasury.ownerBalance+=state.round.reservedReward;delete state.round.reservedReward;}};
 }
 test('owner-only start, first message ID wins, atomic payout, five rounds and cleanup',async()=>{
  const h=harness();
@@ -139,4 +147,45 @@ test('existing pre-fix winner is paid from the real config-backed bank',async()=
  assert.equal(h.ledger().length,1);assert.equal(h.users()[0].balance,200000);
  assert.equal(h.treasury().ownerBalance,222499336);assert.equal(h.replies.length,1);
  assert.equal(h.state().round,undefined);
+});
+
+test('unanswered round edits the same channel post once every three minutes and accepts stale forward text',async()=>{
+ const h=harness();await h.command('on');
+ const initial=h.posts[0].text, id=h.posts[0].message_id;
+ const blanks=text=>text.split('\n')[4].split(' ').filter(x=>x==='_').length;
+ const initialBlanks=blanks(initial);
+ h.advance(179999);await h.tick();assert.equal(h.edits.length,0);
+ h.advance(1);await h.tick();await h.tick();
+ assert.equal(h.edits.length,1);assert.equal(h.edits[0].messageId,id);
+ assert.equal(h.posts.length,1);assert.equal(blanks(h.posts[0].text),initialBlanks-1);
+ assert.equal(h.state().round.post,h.posts[0].text);
+ assert.equal(h.state().round.reward,200000);assert.equal(h.treasury().ownerBalance,9800000);
+ h.advance(180000);await h.tick();assert.equal(blanks(h.posts[0].text),initialBlanks-2);
+ await h.comment('TOOLKIT',21,201,false,initial);
+ assert.equal(h.state().round.rootId,id+1000);
+ assert.equal(h.state().phase,'candidate');
+ h.advance(180000);await h.tick();
+ assert.equal(h.ledger().length,1);assert.equal(h.users()[0].balance,200000);
+ assert.equal(h.replies[0].extra.reply_parameters.message_id,201);
+ assert.equal(h.edits.length,3);assert.match(h.posts[0].text,/Answer: TOOLKIT/);
+});
+test('hint edit retries same persisted text after ambiguous Telegram response and stops at one blank',async()=>{
+ const h=harness();await h.command('on');
+ h.advance(180000);h.editMode('uncertain');await h.tick();
+ const pending=h.state().round.pendingHint.post;
+ assert.equal(h.posts[0].text,pending);
+ assert.notEqual(h.state().round.post,pending);
+ h.editMode('ok');h.advance(29999);await h.tick();assert.equal(h.edits.length,1);
+ h.advance(1);await h.tick();assert.equal(h.edits.length,2);assert.equal(h.edits[1].text,pending);
+ assert.equal(h.state().round.post,pending);assert.equal(h.state().round.pendingHint,undefined);
+ for(let i=0;i<8;i++){h.advance(180000);await h.tick();}
+ assert.equal(h.posts[0].text.split('\n')[4].split(' ').filter(x=>x==='_').length,1);
+ assert.equal(h.state().round.nextHintAt,null);
+ const edits=h.edits.length;h.advance(180000);await h.tick();assert.equal(h.edits.length,edits);
+ await h.command('off');h.advance(180000);await h.tick();
+ assert.equal(h.edits.length,edits+1);assert.equal(h.treasury().ownerBalance,10000000);
+});
+test('legacy open round without hint timestamp resumes using creation time',async()=>{
+ const h=harness();await h.command('on');h.oldRound();h.advance(180000);
+ await h.tick();assert.equal(h.edits.length,1);assert.ok(h.state().round.nextHintAt);
 });
