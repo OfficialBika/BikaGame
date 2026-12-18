@@ -17,6 +17,7 @@ let queue = Promise.resolve();
 let timer = null;
 let scheduled = false;
 let discussionHint = null;
+let active = null;
 const store = () => getDb().collection('giveaway_state');
 const read = () => store().findOne({ _id: ID });
 const roundFilter = (s, phase) => ({ _id: ID, 'round.token': s.round.token, phase });
@@ -33,6 +34,7 @@ async function finishOpen(bot, s, reason) {
   const result = await store().updateOne(roundFilter(s,s.phase), {
     $set: { enabled:false, phase:'idle' }, $unset:{ round:'', nextAt:'', channelId:'', discussionId:'', completed:'' }
   });
+  if (result.modifiedCount) { active=false; discussionHint=null; }
   if (result.modifiedCount && s.round.channelMessageId) {
     try { await bot.telegram.editMessageText(s.round.channelId,s.round.channelMessageId,undefined,s.round.post+'\n\n⛔ Giveaway ရပ်ဆိုင်းထားပါသည်။'); } catch (err) { report(err); }
   }
@@ -142,12 +144,16 @@ async function notify(bot,s) {
   if(current?.round?.token!==r.token) return;
   const next=Boolean(current.enabled && done<MAX_ROUNDS && current.cursor<BANK.length);
   const filter={...roundFilter(s,'paid'),'round.notifyLease':lease,enabled:current.enabled};
-  const result=await store().updateOne(filter,next?{$set:{phase:'waiting',completed:done,nextAt:new Date(Math.max(Date.now(),new Date(r.paidAt).getTime())+DELAY)},$unset:{round:''}}:{$set:{enabled:false,phase:'idle'},$unset:{round:'',nextAt:'',completed:'',channelId:'',discussionId:''}});
-  if(result.modifiedCount&&!next) await ownerNotice(bot,'Giveaway OFF — '+done+'/5 rounds completed.');
+  const result=await store().updateOne(filter,next?{$set:{phase:'waiting',completed:done,nextAt:new Date(new Date(r.paidAt).getTime()+DELAY)},$unset:{round:''}}:{$set:{enabled:false,phase:'idle'},$unset:{round:'',nextAt:'',completed:'',channelId:'',discussionId:''}});
+  if(result.modifiedCount) {
+    active=next;
+    if(!next) { discussionHint=null; await ownerNotice(bot,'Giveaway OFF — '+done+'/5 rounds completed.'); }
+  }
 }
 async function tick(bot) {
   let s=await read();
-  if(!s) return;
+  active=Boolean(s && s.phase!=='idle');
+  if(!active) { discussionHint=null; return; }
   if(s.discussionId) discussionHint=s.discussionId;
   if(s.phase==='waiting' && s.enabled && new Date(s.nextAt).getTime()<=Date.now()) return publish(bot,s);
   if(s.phase==='publishing' && Date.now()-new Date(s.round.createdAt).getTime()>120000) return finishOpen(bot,s,'Giveaway OFF: channel delivery could not be confirmed. Check the channel before restarting.');
@@ -183,6 +189,7 @@ async function command(bot,ctx,action) {
   const started=await store().updateOne({_id:ID,phase:'idle',enabled:false,cursor},{$set:{...chats,enabled:true,phase:'waiting',completed:0,nextAt:new Date()}});
   if(!started.modifiedCount) return ctx.reply('Giveaway already active.');
   discussionHint=chats.discussionId;
+  active=true;
   await ctx.reply('🟢 Giveaway ON — 5 rounds, 3-minute interval after each winner.');
   await tick(bot);
 }
@@ -209,9 +216,9 @@ function register(bot) {
 }
 async function start(bot) {
   if(timer) return;
-  try { const s=await read(); discussionHint=s?.discussionId||null; } catch(err) { report(err); }
+  try { const s=await read(); discussionHint=s?.discussionId||null; active=Boolean(s && s.phase!=='idle'); } catch(err) { active=null; report(err); }
   timer=setInterval(()=>{
-    if(scheduled) return;
+    if(scheduled || active===false) return;
     scheduled=true;
     serialize(()=>tick(bot)).catch(report).finally(()=>{scheduled=false;});
   },500);
