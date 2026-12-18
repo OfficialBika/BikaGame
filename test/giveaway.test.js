@@ -38,8 +38,10 @@ test('channel question posts never disclose meaning clues',()=>{
  for(const q of BANK) {
   const post=formatQuestion(q,1);
   assert.ok(!post.includes('Meaning:'));
-  assert.ok(!post.includes(q.meaning));
-  assert.ok(post.includes(mask(q.answer)));
-  assert.ok(post.includes(q.reward.toLocaleString('en-US')+' Bal'));
+  assert.equal(post, [
+   '🎁 BIKA WORD GIVEAWAY', '━━━━━━━━━━━━━━━━', '🧩 Round 1/5', '',
+   mask(q.answer), '', '🏆 Reward: '+q.reward.toLocaleString('en-US')+' Bal', '',
+   'အဖြေမှန်ကို Comment မှာ ရေးပေးပါ။', 'ပထမဆုံး မှန်သူတစ်ဦးသာ ဆုရပါမယ်။'
+  ].join('\n'));
  }
 });
