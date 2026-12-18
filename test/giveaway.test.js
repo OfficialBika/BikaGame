@@ -33,3 +33,15 @@ test('only authentic linked discussion replies can match',()=>{
  assert.ok(!eligible({...m,from:{id:20,is_bot:true}}));
  assert.equal(origin({...root,is_automatic_forward:false},'-1001'),0);
 });
+
+test('channel question posts never disclose meaning clues',()=>{
+ for(const q of BANK) {
+  const post=formatQuestion(q,1);
+  assert.ok(!post.includes('Meaning:'));
+  assert.equal(post, [
+   '🎁 BIKA WORD GIVEAWAY', '━━━━━━━━━━━━━━━━', '🧩 Round 1/5', '',
+   mask(q.answer), '', '🏆 Reward: '+q.reward.toLocaleString('en-US')+' Bal', '',
+   'အဖြေမှန်ကို Comment မှာ ရေးပေးပါ။', 'ပထမဆုံး မှန်သူတစ်ဦးသာ ဆုရပါမယ်။'
+  ].join('\n'));
+ }
+});

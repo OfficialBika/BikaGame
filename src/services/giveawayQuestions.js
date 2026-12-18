@@ -1012,7 +1012,7 @@ function mask(answer) {
 function normalize(value) { return String(value ?? '').trim().toLowerCase(); }
 function matches(text, answer) { return typeof text === 'string' && normalize(text) === answer; }
 function formatQuestion(q,n) {
-  return ['🎁 BIKA WORD GIVEAWAY', '━━━━━━━━━━━━━━━━', '🧩 Round '+n+'/5', '', mask(q.answer), '', '💡 Meaning: '+q.meaning, '🏆 Reward: '+q.reward.toLocaleString('en-US')+' Bal', '', 'အဖြေမှန်ကို Comment မှာ ရေးပေးပါ။', 'ပထမဆုံး မှန်သူတစ်ဦးသာ ဆုရပါမယ်။'].join('\n');
+  return ['🎁 BIKA WORD GIVEAWAY', '━━━━━━━━━━━━━━━━', '🧩 Round '+n+'/5', '', mask(q.answer), '', '🏆 Reward: '+q.reward.toLocaleString('en-US')+' Bal', '', 'အဖြေမှန်ကို Comment မှာ ရေးပေးပါ။', 'ပထမဆုံး မှန်သူတစ်ဦးသာ ဆုရပါမယ်။'].join('\n');
 }
 function origin(message, channelId) {
   const o=message?.forward_origin;
