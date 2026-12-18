@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { getDb, withRequiredTx, col } = require('../config/database');
 const { env } = require('../config/env');
 const { ensureUser } = require('./economyService');
+const treasuryModel = require('../models/treasuryModel');
 const { getTreasury, isOwner } = require('./treasuryService');
 const { logTx } = require('./transactionService');
 const logger = require('../utils/logger');
@@ -13,6 +14,8 @@ const ID = 'word-giveaway-v1';
 const DELAY = 180000;
 const ORDER_WINDOW = 2000;
 const MAX_ROUNDS = 5;
+const PAYMENT_RETRY_MS = 30000;
+const TREASURY_ERROR = 'GIVEAWAY_TREASURY_INSUFFICIENT';
 let queue = Promise.resolve();
 let timer = null;
 let scheduled = false;
@@ -31,9 +34,25 @@ async function ownerNotice(bot, text) {
   try { await bot.telegram.sendMessage(env.OWNER_ID, text); } catch (err) { report(err); }
 }
 async function finishOpen(bot, s, reason) {
-  const result = await store().updateOne(roundFilter(s,s.phase), {
-    $set: { enabled:false, phase:'idle' }, $unset:{ round:'', nextAt:'', channelId:'', discussionId:'', completed:'' }
-  });
+  // Return an unused reservation exactly once, atomically with cancellation.
+  const update = { $set:{enabled:false,phase:'idle'}, $unset:{round:'',nextAt:'',channelId:'',discussionId:'',completed:''} };
+  let result;
+  if (s.round.reservedReward != null) {
+    result = await withRequiredTx(async session => {
+      const opts={session};
+      const current=await store().findOne(roundFilter(s,s.phase),opts);
+      if(!current) return {modifiedCount:0};
+      const held=current.round.reservedReward;
+      if(!Number.isSafeInteger(held)||held!==current.round.reward||held<=0) throw new Error('GIVEAWAY_INVALID_RESERVATION');
+      const changed=await store().updateOne(roundFilter(s,s.phase),update,opts);
+      if(!changed.modifiedCount) return changed;
+      const refund=await treasuryModel.collection().updateOne({key:'treasury'},{$inc:{ownerBalance:held},$set:{updatedAt:new Date()}},opts);
+      if(!refund.modifiedCount) throw new Error('GIVEAWAY_REFUND_FAILED');
+      return changed;
+    });
+  } else {
+    result=await store().updateOne(roundFilter(s,s.phase),update);
+  }
   if (result.modifiedCount) { active=false; discussionHint=null; }
   if (result.modifiedCount && s.round.channelMessageId) {
     try { await bot.telegram.editMessageText(s.round.channelId,s.round.channelMessageId,undefined,s.round.post+'\n\n⛔ Giveaway ရပ်ဆိုင်းထားပါသည်။'); } catch (err) { report(err); }
@@ -66,8 +85,24 @@ async function publish(bot,s) {
     if(done.modifiedCount) await ownerNotice(bot,'Giveaway OFF: treasury balance insufficient or maintenance is active.');
     return;
   }
-  const round={token:randomUUID(),answer:q.answer,reward:q.reward,post:formatQuestion(q,s.completed+1),channelId:s.channelId,discussionId:s.discussionId,createdAt:new Date()};
-  const result=await store().updateOne({_id:ID,enabled:true,phase:'waiting',cursor:s.cursor},{$set:{phase:'publishing',round},$inc:{cursor:1},$unset:{nextAt:''}});
+  const round={token:randomUUID(),answer:q.answer,reward:q.reward,reservedReward:q.reward,post:formatQuestion(q,s.completed+1),channelId:s.channelId,discussionId:s.discussionId,createdAt:new Date()};
+  const filter={_id:ID,enabled:true,phase:'waiting',cursor:s.cursor};
+  let result;
+  try {
+    result=await withRequiredTx(async session=>{
+      const opts={session};
+      const changed=await store().updateOne(filter,{$set:{phase:'publishing',round},$inc:{cursor:1},$unset:{nextAt:''}},opts);
+      if(!changed.modifiedCount) return changed;
+      const debit=await treasuryModel.collection().updateOne({key:'treasury',ownerBalance:{$gte:q.reward},maintenanceMode:{$ne:true}},{$inc:{ownerBalance:-q.reward},$set:{updatedAt:new Date()}},opts);
+      if(!debit.modifiedCount) throw new Error(TREASURY_ERROR);
+      return changed;
+    });
+  } catch(err) {
+    if(err?.message!==TREASURY_ERROR) throw err;
+    const stopped=await store().updateOne(filter,{$set:{enabled:false,phase:'idle'},$unset:{nextAt:'',channelId:'',discussionId:'',completed:''}});
+    if(stopped.modifiedCount) await ownerNotice(bot,'Giveaway OFF: could not reserve '+q.reward.toLocaleString('en-US')+' Bal. Check /treasury.');
+    return;
+  }
   if(!result.modifiedCount) return;
   // A failed/ambiguous send must never be automatically retried: the channel
   // may already have received the post. An automatic forward can reconcile it.
@@ -112,10 +147,16 @@ async function pay(s) {
     const amount=current.round.reward;
     // The state transition, treasury debit, user credit and ledger outbox
     // commit in the SAME DB1 transaction. No retry can pay twice.
-    const changed=await store().updateOne(roundFilter(s,'paying'),{$set:{phase:'paid','round.paidAt':new Date()}},opts);
+    const held=current.round.reservedReward;
+    if(held!=null && (!Number.isSafeInteger(held)||held!==amount||held<=0)) throw new Error('GIVEAWAY_INVALID_RESERVATION');
+    const changed=await store().updateOne(roundFilter(s,'paying'),{$set:{phase:'paid','round.paidAt':new Date()},$unset:{'round.reservedReward':'','round.paymentError':'','round.retryAt':''}},opts);
     if(!changed.modifiedCount) throw new Error('GIVEAWAY_STATE_CHANGED');
-    const debit=await col('treasury').updateOne({key:'treasury',ownerBalance:{$gte:amount}},{$inc:{ownerBalance:-amount},$set:{updatedAt:new Date()}},opts);
-    if(!debit.modifiedCount) throw new Error('GIVEAWAY_TREASURY_INSUFFICIENT');
+    // Existing rounds created before this fix have no reservation. Debit only
+    // those legacy rounds; never debit an already-funded round a second time.
+    if(held==null) {
+      const debit=await treasuryModel.collection().updateOne({key:'treasury',ownerBalance:{$gte:amount}},{$inc:{ownerBalance:-amount},$set:{updatedAt:new Date()}},opts);
+      if(!debit.modifiedCount) throw new Error(TREASURY_ERROR);
+    }
     const user=await col('users').findOne({userId:{$in:[winner,String(winner)]}},opts);
     if(!user) throw new Error('GIVEAWAY_USER_NOT_FOUND');
     const credit=await col('users').updateOne({_id:user._id},{$inc:{balance:amount,totalWon:amount},$set:{updatedAt:new Date()}},opts);
@@ -157,8 +198,23 @@ async function tick(bot) {
   if(s.discussionId) discussionHint=s.discussionId;
   if(s.phase==='waiting' && s.enabled && new Date(s.nextAt).getTime()<=Date.now()) return publish(bot,s);
   if(s.phase==='publishing' && Date.now()-new Date(s.round.createdAt).getTime()>120000) return finishOpen(bot,s,'Giveaway OFF: channel delivery could not be confirmed. Check the channel before restarting.');
+  if(s.phase==='paying' && s.round.retryAt && new Date(s.round.retryAt).getTime()>Date.now()) return;
   if(s.phase==='paying' || (s.phase==='candidate' && new Date(s.round.chooseAt).getTime()<=Date.now())) {
-    await pay(s); s=await read();
+    try { await pay(s); }
+    catch(err) {
+      const pending=await read();
+      if(pending?.phase!=='paying'||pending.round.token!==s.round.token) throw err;
+      const code=String(err?.message||err).slice(0,200);
+      const changed=await store().updateOne(roundFilter(pending,'paying'),{$set:{'round.retryAt':new Date(Date.now()+PAYMENT_RETRY_MS),'round.paymentError':code}});
+      if(changed.modifiedCount && pending.round.paymentError!==code) {
+        report(err);
+        await ownerNotice(bot,code===TREASURY_ERROR
+          ? '⚠️ Giveaway winner payment pending. Legacy round needs '+pending.round.reward.toLocaleString('en-US')+' Bal in Bot Bank. Winner retained; check /treasury. Auto retry every 30s, or /gw retry after funds are available.'
+          : '⚠️ Giveaway payment pending. Winner retained; will retry automatically in 30s. Check server logs or /gw.');
+      }
+      return;
+    }
+    s=await read();
   }
   if(s?.phase==='paid') await notify(bot,s);
 }
@@ -176,7 +232,25 @@ async function command(bot,ctx,action) {
     else if(s) await store().updateOne({_id:ID},{$set:{enabled:false,phase:'idle'},$unset:{round:'',nextAt:'',completed:'',channelId:'',discussionId:''}});
     return ctx.reply('🛑 Giveaway OFF');
   }
-  if(action!=='on') return ctx.reply('Usage: /gw on | /gw off\nStatus: '+(s?.enabled?'ON':'OFF')+' ('+(s?.phase||'idle')+')');
+  if(action==='retry') {
+    if(s?.phase!=='paying') return ctx.reply('No pending giveaway payment.');
+    await store().updateOne(roundFilter(s,'paying'),{$unset:{'round.retryAt':''}});
+    active=true;
+    await tick(bot);
+    const after=await read();
+    return ctx.reply(after?.phase==='paying'?'Payment still pending: '+(after.round.paymentError||'retry required'):'Winner payment processed. Check /gw for status.');
+  }
+  if(action!=='on') {
+    const lines=['Usage: /gw on | /gw off | /gw retry','Status: '+(s?.enabled?'ON':'OFF')+' ('+(s?.phase||'idle')+')'];
+    if(s?.round) {
+      lines.push('Reward: '+s.round.reward.toLocaleString('en-US')+' Bal');
+      if(s.round.reservedReward!=null) lines.push('Reserved: '+s.round.reservedReward.toLocaleString('en-US')+' Bal');
+      if(s.phase==='paying') {
+        lines.push('Winner ID: '+s.round.candidate.user.id,'Bot Bank: '+Number(treasury.ownerBalance||0).toLocaleString('en-US')+' Bal','Pending: '+(s.round.paymentError||'processing'));
+      }
+    }
+    return ctx.reply(lines.join('\n'));
+  }
   if(s?.enabled || (s && s.phase!=='idle')) return ctx.reply('Giveaway already active or finishing a previous winner.');
   const cursor=s?.cursor||0;
   if(BANK.length-cursor<MAX_ROUNDS) return ctx.reply('Giveaway OFF: fewer than five unused questions remain.');
