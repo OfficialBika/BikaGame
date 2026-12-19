@@ -1032,6 +1032,23 @@ function revealHint(post,answer) {
   lines[4]=letters.join(' ');
   return {post:lines.join('\n'),last:blanks===2};
 }
+// Plain-text pixel digits work in channel posts without Premium emoji or media.
+const COUNTDOWN_DELAYS = Object.freeze([15000,20000,30000,45000]);
+const COUNTDOWN_DIGITS = Object.freeze({
+  3:['11111','00001','11111','00001','11111'],
+  2:['11111','00001','11111','10000','11111'],
+  1:['00100','01100','00100','00100','11111']
+});
+const COUNTDOWN_COLORS = ['🟥','🟧','🟨','🟩','🟦','🟪'];
+function countdownDelay(index,step) {
+  return COUNTDOWN_DELAYS[(index*3+3-step)%COUNTDOWN_DELAYS.length];
+}
+function formatCountdown(step,round,index) {
+  const digit=COUNTDOWN_DIGITS[step];
+  if(!digit) throw new Error('GIVEAWAY_INVALID_COUNTDOWN');
+  const art=digit.map((row,i)=>[...row].map(c=>c==='1'?COUNTDOWN_COLORS[(i+3-step)%COUNTDOWN_COLORS.length]:'⬛').join('')).join('\n');
+  return ['🎁 BIKA WORD GIVEAWAY','━━━━━━━━━━━━━━━━','🧩 Round '+round+'/5 · #'+(index+1),'',art,'','⏳ Get Ready!'].join('\n');
+}
 function origin(message, channelId) {
   const o=message?.forward_origin;
   if (!message?.is_automatic_forward) return 0;
@@ -1048,4 +1065,4 @@ function inRound(message, round) {
 function eligible(message) {
   return Boolean(message?.from?.id && !message.from.is_bot && !message.sender_chat && !message.is_automatic_forward && typeof message.text==='string');
 }
-module.exports={BANK,PRIZES,mask,matches,formatQuestion,revealHint,origin,inRound,eligible};
+module.exports={BANK,PRIZES,mask,matches,formatQuestion,revealHint,formatCountdown,countdownDelay,origin,inRound,eligible};
