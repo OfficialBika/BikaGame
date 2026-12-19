@@ -8,7 +8,7 @@ const treasuryModel = require('../models/treasuryModel');
 const { getTreasury, isOwner } = require('./treasuryService');
 const { logTx } = require('./transactionService');
 const logger = require('../utils/logger');
-const { BANK, matches, formatQuestion, revealHint, origin, inRound, eligible } = require('./giveawayQuestions');
+const { BANK, matches, formatQuestion, revealHint, formatCountdown, countdownDelay, origin, inRound, eligible } = require('./giveawayQuestions');
 
 const ID = 'word-giveaway-v1';
 const DELAY = 180000;
@@ -57,7 +57,7 @@ async function finishOpen(bot, s, reason) {
   }
   if (result.modifiedCount) { active=false; discussionHint=null; }
   if (result.modifiedCount && s.round.channelMessageId) {
-    try { await bot.telegram.editMessageText(s.round.channelId,s.round.channelMessageId,undefined,(s.round.pendingHint?.post||s.round.post)+'\n\n⛔ Giveaway ရပ်ဆိုင်းထားပါသည်။'); } catch (err) { report(err); }
+    try { await bot.telegram.editMessageText(s.round.channelId,s.round.channelMessageId,undefined,(s.round.countdown?.text||s.round.pendingHint?.post||s.round.post)+'\n\n⛔ Giveaway ရပ်ဆိုင်းထားပါသည်။'); } catch (err) { report(err); }
   }
   if (result.modifiedCount && reason) await ownerNotice(bot, reason);
 }
@@ -87,7 +87,7 @@ async function publish(bot,s) {
     if(done.modifiedCount) await ownerNotice(bot,'Giveaway OFF: treasury balance insufficient or maintenance is active.');
     return;
   }
-  const round={token:randomUUID(),answer:q.answer,reward:q.reward,reservedReward:q.reward,post:formatQuestion(q,s.completed+1),channelId:s.channelId,discussionId:s.discussionId,createdAt:new Date()};
+  const round={token:randomUUID(),answer:q.answer,reward:q.reward,reservedReward:q.reward,post:formatQuestion(q,s.completed+1),channelId:s.channelId,discussionId:s.discussionId,createdAt:new Date(),countdown:{step:3,index:s.cursor,text:formatCountdown(3,s.completed+1,s.cursor)}};
   const filter={_id:ID,enabled:true,phase:'waiting',cursor:s.cursor};
   let result;
   try {
@@ -109,9 +109,50 @@ async function publish(bot,s) {
   // A failed/ambiguous send must never be automatically retried: the channel
   // may already have received the post. An automatic forward can reconcile it.
   try {
-    const sent=await bot.telegram.sendMessage(round.channelId,round.post);
-    await store().updateOne({_id:ID,'round.token':round.token,phase:'publishing'},{$set:{phase:'open','round.channelMessageId':Number(sent.message_id),'round.nextHintAt':new Date(Date.now()+HINT_INTERVAL)}});
+    const sent=await bot.telegram.sendMessage(round.channelId,round.countdown.text);
+    await confirmPublished({round},Number(sent.message_id));
   } catch(err) { report(err); }
+}
+async function confirmPublished(s,channelMessageId) {
+  const c=s.round.countdown;
+  const fields=c
+    ? {phase:'countdown','round.channelMessageId':channelMessageId,'round.countdown.nextAt':new Date(Date.now()+countdownDelay(c.index,c.step))}
+    : {phase:'open','round.channelMessageId':channelMessageId,'round.nextHintAt':new Date(Date.now()+HINT_INTERVAL)};
+  await store().updateOne(roundFilter(s,'publishing'),{$set:fields});
+}
+async function openCountdown(s,shownAt=new Date()) {
+  await store().updateOne({...roundFilter(s,'countdown'),enabled:true,'round.countdown.step':1},{$set:{phase:'open','round.openedAt':shownAt,'round.nextHintAt':new Date(Date.now()+HINT_INTERVAL)},$unset:{'round.countdown':''}});
+}
+async function advanceCountdown(bot,s) {
+  const r=s.round,c=r.countdown;
+  if(!s.enabled||!r.channelMessageId||!c||Date.now()<new Date(c.nextAt).getTime()) return;
+  const step=c.step-1;
+  const next=step===0?r.post:formatCountdown(step,s.completed+1,c.index);
+  const filter={...roundFilter(s,'countdown'),enabled:true,'round.countdown.step':c.step};
+  // Keep the same step until Telegram confirms the edit. A crash retries
+  // the identical text; no extra post, skipped step, or duplicate reservation.
+  const attemptAt=c.attemptAt||new Date();
+  const staged=await store().updateOne(filter,{$set:{'round.countdown.attemptAt':attemptAt,'round.countdown.nextAt':new Date(Date.now()+HINT_RETRY_MS)}});
+  if(!staged.modifiedCount) return;
+  let edited;
+  try {
+    edited=await bot.telegram.editMessageText(r.channelId,r.channelMessageId,undefined,next);
+  } catch(err) {
+    const description=String(err?.response?.description||err?.message||err);
+    if(!/message is not modified/i.test(description)) {
+      const retryAfter=Number(err?.response?.parameters?.retry_after)||0;
+      if(retryAfter*1000>HINT_RETRY_MS) await store().updateOne(filter,{$set:{'round.countdown.nextAt':new Date(Date.now()+retryAfter*1000)}});
+      report(err);
+      return;
+    }
+  }
+  if(step===0) {
+    // For a successful edit use Telegram's timestamp, if present. On an
+    // ambiguous retry the earlier attempt is a conservative lower bound.
+    const shownAt=edited?.edit_date?new Date(edited.edit_date*1000):(edited?new Date():new Date(attemptAt));
+    return openCountdown(s,shownAt);
+  }
+  await store().updateOne(filter,{$set:{'round.countdown.step':step,'round.countdown.text':next,'round.countdown.nextAt':new Date(Date.now()+countdownDelay(c.index,step))},$unset:{'round.countdown.attemptAt':''}});
 }
 async function reconcile(s,message) {
   const root=message.is_automatic_forward ? message : message.reply_to_message;
@@ -119,9 +160,14 @@ async function reconcile(s,message) {
   if (!channelMessageId || String(root?.chat?.id || message.chat.id)!==s.round.discussionId) return s;
   // Once the channel ID is known, authentic forward metadata identifies the
   // same post even if Telegram supplies an older, pre-edit text in a reply.
-  if (s.round.channelMessageId ? s.round.channelMessageId!==channelMessageId : root.text!==s.round.post) return s;
-  await store().updateOne({_id:ID,'round.token':s.round.token,phase:{$in:['publishing','open','candidate']}},{$set:{'round.channelMessageId':channelMessageId,'round.rootId':Number(root.message_id)}});
-  await store().updateOne(roundFilter(s,'publishing'),{$set:{phase:'open','round.nextHintAt':new Date(Date.now()+HINT_INTERVAL)}});
+  if (s.round.channelMessageId ? s.round.channelMessageId!==channelMessageId : root.text!==(s.round.countdown?.text||s.round.post)) return s;
+  await store().updateOne({_id:ID,'round.token':s.round.token,phase:{$in:['publishing','countdown','open','candidate']}},{$set:{'round.channelMessageId':channelMessageId,'round.rootId':Number(root.message_id)}});
+  if(s.phase==='publishing') await confirmPublished(s,channelMessageId);
+  // The question may already be visible if the last edit succeeded but the
+  // response was lost. Only authentic matching forward text can confirm it.
+  if(s.phase==='countdown'&&s.round.countdown?.step===1&&s.round.countdown.attemptAt&&root.text===s.round.post) {
+    await openCountdown(s,root.edit_date?new Date(root.edit_date*1000):new Date(s.round.countdown.attemptAt));
+  }
   return read();
 }
 async function advanceHint(bot,s) {
@@ -157,6 +203,8 @@ async function advanceHint(bot,s) {
 }
 async function accept(s,message) {
   if (!s?.enabled || !s.round || !['open','candidate'].includes(s.phase) || !eligible(message) || !inRound(message,s.round) || !matches(message.text,s.round.answer)) return;
+  // Ignore delayed comments from before the question was revealed.
+  if(s.round.openedAt && Number.isFinite(message.date) && message.date<Math.floor(new Date(s.round.openedAt).getTime()/1000)) return;
   const candidate={messageId:Number(message.message_id),user:{id:message.from.id,first_name:message.from.first_name || '',last_name:message.from.last_name || '',username:message.from.username || null}};
   if(!Number.isSafeInteger(candidate.messageId)||candidate.messageId<=0) return;
   // Telegram group message IDs define order. Briefly allow reordered webhook
@@ -233,6 +281,7 @@ async function tick(bot) {
   if(s.discussionId) discussionHint=s.discussionId;
   if(s.phase==='waiting' && s.enabled && new Date(s.nextAt).getTime()<=Date.now()) return publish(bot,s);
   if(s.phase==='publishing' && Date.now()-new Date(s.round.createdAt).getTime()>120000) return finishOpen(bot,s,'Giveaway OFF: channel delivery could not be confirmed. Check the channel before restarting.');
+  if(s.phase==='countdown' && s.enabled) return advanceCountdown(bot,s);
   if(s.phase==='open' && s.enabled) return advanceHint(bot,s);
   if(s.phase==='paying' && s.round.retryAt && new Date(s.round.retryAt).getTime()>Date.now()) return;
   if(s.phase==='paying' || (s.phase==='candidate' && new Date(s.round.chooseAt).getTime()<=Date.now())) {
@@ -300,7 +349,7 @@ async function command(bot,ctx,action) {
   if(!started.modifiedCount) return ctx.reply('Giveaway already active.');
   discussionHint=chats.discussionId;
   active=true;
-  await ctx.reply('🟢 Giveaway ON — 5 rounds, 3-minute interval after each winner.');
+  await ctx.reply('🟢 Giveaway ON — 5 rounds, countdown before each question, 3-minute interval after each winner.');
   await tick(bot);
 }
 function register(bot) {
@@ -316,7 +365,7 @@ function register(bot) {
     try {
       await serialize(async()=>{
         let s=await read();
-        if(!s?.enabled||!s.round||!['publishing','open','candidate'].includes(s.phase)) return;
+        if(!s?.enabled||!s.round||!['publishing','countdown','open','candidate'].includes(s.phase)) return;
         if(m.is_automatic_forward||m.reply_to_message?.is_automatic_forward) s=await reconcile(s,m);
         await accept(s,m);
       });
