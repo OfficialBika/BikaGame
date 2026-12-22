@@ -426,9 +426,9 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       if (!sdk || sdk === timeout || !canShow() || document.hidden) return;
       controller = sdk.init({blockId: status.entryBlock});
       const firstFrame = new Promise(resolve => { started = () => resolve(true); });
-      controller.addEventListener('onStart', started);
+      controller.addEventListener?.('onStart', started);
       const result = await Promise.race([controller.show(), firstFrame, deadline]);
-      if (result === timeout) controller.destroy();
+      if (result === timeout) controller.destroy?.();
     } finally {
       clearTimeout(timer);
       controller?.removeEventListener?.('onStart', started);
