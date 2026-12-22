@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#080a17">
   <meta name="description" content="BIKA Game Arena — premium Telegram gaming experience.">
   <title>BIKA Game Arena</title>
-  <link rel="stylesheet" href="/miniapp/neon.css?v=gaming-launch1">
+  <link rel="stylesheet" href="/miniapp/neon.css?v=arena-orbit1">
 </head>
 <body class="bika-neon" data-bika-game="home">
   <div id="bikaSplash" class="splash" role="status" aria-label="Loading Bika Gaming">
@@ -34,17 +34,17 @@
         <div class="brand-sub">GAME ARENA</div>
       </div>
       <nav class="side-nav" aria-label="Main navigation">
-        <button class="side-item active" data-open="home"><span>⌂</span>Home</button>
-        <button class="side-item" data-nav="games"><span>🚀</span>Games</button>
-        <button class="side-item" data-open="crash"><span>●</span>Live</button>
+        <button class="side-item active" data-open="home"><span><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg></span>Home</button>
+        <button class="side-item" data-nav="games"><span><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10c3 0 4 6 5 11 0 3-3 4-5 1l-2-2H9l-2 2c-2 3-5 2-5-1C3 12 4 6 7 6Z M6 11h4m-2-2v4m7-1h.1m2.4-2h.1"/></svg></span>Games</button>
+        <button class="side-item" data-open="crash"><span><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg></span>Live</button>
         <button class="side-item" disabled title="Available in the BIKA bot"><span>♕</span>Tournament</button>
         <button class="side-item" disabled title="Available in the BIKA bot"><span>✦</span>Leaderboard</button>
-        <button class="side-item" data-nav="wallet"><span>◈</span>Wallet</button>
-        <button class="side-item" data-nav="history"><span>◷</span>History</button>
-        <button class="side-item" data-nav="profile"><span>♙</span>Profile</button>
+        <button class="side-item" data-nav="wallet"><span><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10V7H5a2 2 0 0 1 0-4h12v4M3 5v13q0 2 2 2h15v-5m1-5h-5a2.5 2.5 0 0 0 0 5h5Zm-4 2.5h.1"/></svg></span>Wallet</button>
+        <button class="side-item" data-nav="history"><span><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7m8-10v5l3 2"/></svg></span>History</button>
+        <button class="side-item" data-nav="profile"><span><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 6 0 0 1 16 0Z"/></svg></span>Profile</button>
         <button class="side-item" disabled title="Available in the BIKA bot"><span>✧</span>VIP Club</button>
-        <button class="side-item" data-nav="referral"><span>↗</span>Referral</button>
-        <button class="side-item" data-nav="settings"><span>⚙</span>Settings</button>
+        <button class="side-item" data-nav="referral"><span><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></span>Referral</button>
+        <button class="side-item" data-nav="settings"><span><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10m4 0h4M3 17h4m4 0h10M17 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z"/></svg></span>Settings</button>
       </nav>
       <button class="bonus-card" data-nav="daily"><span class="bonus-icon">🎁</span><span><b>Daily Bonus</b><small>Claim your reward</small></span><strong id="sidebarDailyStatus">—</strong></button>
     </aside>
@@ -61,7 +61,7 @@
           </div>
           <div class="wallet-pill home-wallet"><button class="balance-plus" data-nav="topup" aria-label="Top Up Balance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><div><span>Balance</span><b id="stickyBalanceText">—</b></div></div>
           <button class="deposit-btn" data-nav="wallet">Wallet</button>
-          <button class="telegram-btn" data-nav="telegram" aria-label="Open Telegram bot">↗</button><button class="top-settings" data-nav="settings" aria-label="Settings">⚙</button>
+          <button class="telegram-btn" data-nav="telegram" aria-label="Open Telegram bot">↗</button><button class="top-settings" data-nav="settings" aria-label="Settings"><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10m4 0h4M3 17h4m4 0h10M17 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z"/></svg></button>
         </div>
       </header>
 
@@ -70,20 +70,43 @@
       <section id="home" class="panel active home-panel">
         <div class="neon-landing">
           <div class="landing-art" aria-hidden="true">
-            <svg viewBox="0 0 320 250" class="landing-emblem">
+            <svg viewBox="0 0 340 290" class="landing-emblem">
               <defs>
-                <linearGradient id="landingInk" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e1ffff"/><stop offset=".36" stop-color="#44fff2"/><stop offset=".73" stop-color="#af82ff"/><stop offset="1" stop-color="#ff69d9"/></linearGradient>
-                <radialGradient id="landingAura"><stop stop-color="#6d50ff" stop-opacity=".6"/><stop offset="1" stop-color="#6d50ff" stop-opacity="0"/></radialGradient>
+                <radialGradient id="planet" cx=".32" cy=".16" r=".82">
+                  <stop stop-color="#d9ffff"/><stop offset=".16" stop-color="#78edff"/><stop offset=".42" stop-color="#4371f7"/><stop offset=".72" stop-color="#4821a5"/><stop offset=".97" stop-color="#140e4c"/><stop offset="1" stop-color="#9168fc"/>
+                </radialGradient>
+                <linearGradient id="iceRing"><stop stop-color="#477eff"/><stop offset=".25" stop-color="#86faff"/><stop offset=".54" stop-color="#fff"/><stop offset=".79" stop-color="#e7a7ff"/><stop offset="1" stop-color="#8050fc"/></linearGradient>
+                <clipPath id="orbClip"><circle r="94"/></clipPath>
               </defs>
-              <ellipse cx="160" cy="124" rx="145" ry="115" fill="url(#landingAura)"/>
-              <g fill="none" stroke-width="1.2"><ellipse cx="160" cy="124" rx="142" ry="55" transform="rotate(-27 160 124)" stroke="#47f7fd" opacity=".55"/><ellipse cx="160" cy="124" rx="131" ry="58" transform="rotate(29 160 124)" stroke="#f07cff" opacity=".65"/><circle cx="160" cy="124" r="94" stroke="#8b6cff" stroke-dasharray="4 12" opacity=".7"/></g>
-              <path d="M160 33L239 79V168L160 214L81 168V79Z" fill="#131333" stroke="url(#landingInk)" stroke-width="2.8"/>
-              <path d="M160 45L228 85V162L160 202L92 162V85Z" fill="none" stroke="#7368d0" stroke-width="1.3"/>
-              <path d="M126 76H166Q195 76 195 100Q195 115 182 122Q203 130 203 149Q203 174 173 174H126Z M149 96V114H165Q173 114 173 105Q173 96 165 96Z M149 133V154H170Q180 154 180 143Q180 133 170 133Z" fill="url(#landingInk)" fill-rule="evenodd"/>
-              <g fill="#d9ffff"><circle cx="35" cy="62" r="2.5"/><circle cx="283" cy="185" r="3"/><circle cx="255" cy="32" r="2"/><path d="M52 178v14m-7-7h14M269 70v14m-7-7h14" stroke="#dcffff" stroke-width="1.5"/></g>
+              <g fill="#dfffff">
+                <path d="M74 33l2 9 9 2-9 2-2 9-2-9-9-2 9-2ZM276 200l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z"/>
+                <circle cx="52" cy="128" r="2"/><circle cx="246" cy="31" r="2"/><circle cx="86" cy="235" r="1.6"/>
+              </g>
+              <g transform="translate(171 143) rotate(-29)">
+                <g stroke="url(#iceRing)" fill="none">
+                  <ellipse rx="178" ry="43" opacity=".65"/><ellipse rx="154" ry="34" stroke-width="10"/>
+                </g>
+                <circle r="94" fill="url(#planet)"/>
+                <g clip-path="url(#orbClip)" fill="none">
+                  <path d="M-108-41Q-3-4 108-60M-108-24Q-5 12 115-43M-100 45Q0 84 100 41" stroke="#75ebff" opacity=".25" stroke-width="9"/>
+                  <path d="M-108-57Q-4-13 106-74M-101-20Q-3 21 100-37M-100 52Q0 91 100 47" stroke="#fff" opacity=".42" stroke-width="2"/>
+                  <path d="M-102 25Q0 72 110 32" stroke="#130a55" stroke-width="12" opacity=".46"/>
+                </g>
+                <g fill="none" stroke="url(#iceRing)">
+                  <path d="M-154 0a154 34 0 0 0 308 0" stroke-width="16" opacity=".28"/>
+                  <path d="M-154 0a154 34 0 0 0 308 0" stroke-width="7"/>
+                  <path d="M-165 0a165 39 0 0 0 330 0" stroke-width="2"/>
+                  <path d="M-178 0a178 43 0 0 0 356 0"/>
+                </g>
+              </g>
+              <circle cx="260" cy="244" r="17" fill="url(#planet)"/><circle cx="48" cy="87" r="7" fill="url(#planet)"/>
             </svg>
           </div>
-          <div class="landing-copy"><p class="landing-kicker">BIKA GAME ARENA</p><h1>Welcome to <span>Bika Game Arena</span></h1><p class="landing-description">Your next-generation Telegram experience.</p><div class="landing-divider" aria-hidden="true"></div><small>Powered by Bika</small></div>
+          <div class="landing-copy">
+            <p class="landing-kicker">Powered by Bika</p>
+            <h1>Bika <span>Game Arena</span></h1>
+            <button type="button" class="arena-launch" data-nav="games">Explore Games <svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          </div>
         </div>
         <button class="home-daily" data-nav="daily">
           <span class="home-daily-icon" aria-hidden="true">
@@ -211,12 +234,12 @@
       </section>
 
       <section id="slot" class="panel game-panel">
-        <div class="game-page-head"><button class="back-home" data-open="home">‹ Home</button><div><p class="kicker">POPULAR</p><h2>🎰 Premium Slot</h2></div><span class="status-chip hot">HOT</span></div>
+        <div class="game-page-head"><button class="back-home" data-open="home">‹ Home</button><div><p class="kicker">POPULAR</p><h2>Premium Slot</h2></div><span class="status-chip hot">HOT</span></div>
         <div class="single-game-card"><div class="slot-header"><div><p class="kicker">BIKA JACKPOT</p><h3>Lucky Reels</h3></div><b id="slotRange">—</b></div><div id="slotMachine" class="slot-machine"><div class="jackpot-line">BIKA <strong>LUCKY REELS</strong></div><div class="reel-window"><div id="slotReelA" class="slot-reel">7️⃣</div><div id="slotReelB" class="slot-reel">💎</div><div id="slotReelC" class="slot-reel">👑</div></div><div class="payline"></div></div><div class="bet-panel"><div class="bet-input"><span>BET AMOUNT</span><input aria-label="Bet amount" id="slotBet" type="number" inputmode="numeric" placeholder="50,000"></div><button id="spinBtn" class="primary-btn">SPIN NOW</button></div><div class="quick-bets"><button data-slot-bet="50">50</button><button data-slot-bet="100">100</button><button data-slot-bet="500">500</button><button data-slot-bet="1000">1K</button><button data-slot-bet="5000">5K</button></div><div id="slotResult" role="status" aria-live="polite" class="result muted">Bet ထည့်ပြီး SPIN နှိပ်ပါ။</div><div class="history-card"><div class="history-head"><b>Today Slot History</b><button data-refresh-history="slot">Refresh</button></div><div id="slotHistory" class="history-list"></div></div></div>
       </section>
 
       <section id="plinko" class="panel game-panel">
-        <div class="game-page-head"><button class="back-home" data-open="home">‹ Home</button><div><p class="kicker">NEW GAME</p><h2>🟡 Plinko</h2></div><span class="status-chip new">NEW</span></div>
+        <div class="game-page-head"><button class="back-home" data-open="home">‹ Home</button><div><p class="kicker">NEW GAME</p><h2>Plinko</h2></div><span class="status-chip new">NEW</span></div>
         <div class="single-game-card"><div id="plinkoBoard" class="plinko-board"><div class="plinko-head">DROP & MULTIPLY</div><div class="plinko-lane"></div><div id="plinkoBall" class="plinko-ball"></div></div><div id="plinkoBuckets" class="bucket-row"></div><div class="bet-panel"><div class="bet-input"><span>BET AMOUNT</span><input aria-label="Bet amount" id="plinkoBet" type="number" inputmode="numeric" placeholder="50,000"></div><button id="plinkoBtn" class="primary-btn">DROP BALL</button></div><div class="quick-bets"><button data-plinko-bet="50">50</button><button data-plinko-bet="100">100</button><button data-plinko-bet="500">500</button><button data-plinko-bet="1000">1K</button></div><div id="plinkoResult" role="status" aria-live="polite" class="result muted">Ball drop လုပ်ရန် bet ထည့်ပါ။</div><div class="history-card"><div class="history-head"><b>Today Plinko History</b><button data-refresh-history="plinko">Refresh</button></div><div id="plinkoHistory" class="history-list"></div></div></div>
       </section>
 
@@ -280,16 +303,16 @@
       </section>
 
       <section id="mines" class="panel game-panel">
-        <div class="game-page-head"><button class="back-home" data-open="home">‹ Home</button><div><p class="kicker">RISK & REWARD</p><h2>💣 Web Mines</h2></div><span class="status-chip new">NEW</span></div>
+        <div class="game-page-head"><button class="back-home" data-open="home">‹ Home</button><div><p class="kicker">RISK & REWARD</p><h2>Web Mines</h2></div><span class="status-chip new">NEW</span></div>
         <div class="single-game-card"><div class="mines-stats"><div><span>SAFE</span><b id="minesSafe">0</b></div><div><span>MULTIPLIER</span><b id="minesMulti">x1.00</b></div><div><span>CASHOUT</span><b id="minesCash">Locked</b></div></div><div id="minesBoard" class="mines-board"></div><div class="bet-panel"><div class="bet-input"><span>BET AMOUNT</span><input aria-label="Bet amount" id="minesBet" type="number" inputmode="numeric" placeholder="50,000"></div><button id="minesStartBtn" class="primary-btn">START</button><button id="minesCashoutBtn" class="cashout-btn" disabled>CASH OUT</button></div><div class="quick-bets"><button data-mines-bet="50">50</button><button data-mines-bet="100">100</button><button data-mines-bet="500">500</button><button data-mines-bet="1000">1K</button></div><div id="minesResult" role="status" aria-live="polite" class="result muted">Start နှိပ်ပြီး gems ဖွင့်ပါ။</div><div class="history-card"><div class="history-head"><b>Today Mines History</b><button data-refresh-history="mines">Refresh</button></div><div id="minesHistory" class="history-list"></div></div></div>
       </section>
 
       <nav class="nav-tabs" aria-label="Mobile navigation">
-        <button class="tab active" data-open="home" data-b="home" aria-label="Home">⌂ <span>Home</span></button>
-        <button class="tab" data-nav="games" data-b="games" aria-label="Games">🎮 <span>Games</span></button>
-        <button class="tab" data-nav="history" data-b="history" aria-label="History">◷ <span>History</span></button>
-        <button class="tab" data-nav="wallet" data-b="wallet" aria-label="Wallet">◈ <span>Wallet</span></button>
-        <button class="tab" data-nav="profile" data-b="profile" aria-label="Profile">♙ <span>Profile</span></button>
+        <button class="tab active" data-open="home" data-b="home" aria-label="Home"><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg><span>Home</span></button>
+        <button class="tab" data-nav="games" data-b="games" aria-label="Games"><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10c3 0 4 6 5 11 0 3-3 4-5 1l-2-2H9l-2 2c-2 3-5 2-5-1C3 12 4 6 7 6Z M6 11h4m-2-2v4m7-1h.1m2.4-2h.1"/></svg><span>Games</span></button>
+        <button class="tab" data-nav="history" data-b="history" aria-label="History"><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7m8-10v5l3 2"/></svg><span>History</span></button>
+        <button class="tab" data-nav="wallet" data-b="wallet" aria-label="Wallet"><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10V7H5a2 2 0 0 1 0-4h12v4M3 5v13q0 2 2 2h15v-5m1-5h-5a2.5 2.5 0 0 0 0 5h5Zm-4 2.5h.1"/></svg><span>Wallet</span></button>
+        <button class="tab" data-nav="profile" data-b="profile" aria-label="Profile"><svg class="arena-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 6 0 0 1 16 0Z"/></svg><span>Profile</span></button>
       </nav>
 
       <div id="soundDock" class="sound-dock"><button id="soundToggleBtn" class="sound-toggle">🔇 Sound Off</button><div id="soundControls" class="sound-controls"><label>BGM <input id="musicVolume" type="range" min="0" max="100" value="32"></label><label>SFX <input id="sfxVolume" type="range" min="0" max="100" value="68"></label><span id="soundSceneText">Tap Sound On</span></div></div>
