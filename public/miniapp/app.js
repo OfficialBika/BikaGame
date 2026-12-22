@@ -35,15 +35,16 @@
 function miniTranslate(value,lang=currentLocale){let out=String(value??'');const pairs=MINI_PHRASES.map(([src,rest])=>{const vals={en:src};for(const part of rest.split('|')){const i=part.indexOf(':');if(i>0)vals[part.slice(0,i)]=part.slice(i+1)}return {src,vals}}).sort((a,b)=>Math.max(b.src.length,...Object.values(b.vals).map(x=>x.length))-Math.max(a.src.length,...Object.values(a.vals).map(x=>x.length)));for(const p of pairs){for(const v of Object.values(p.vals)){if(v&&v!==p.src)out=out.split(v).join(p.src)}}for(const p of pairs){const v=p.vals[lang]||p.src;if(v!==p.src)out=out.split(p.src).join(v)}return out}
 function applyStaticMiniTranslations(root=document.body){const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(p.tagName)||p.closest('[data-no-mini-translate]'))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);nodes.forEach(n=>{if(!MINI_TRANSLATION_SOURCE.has(n))MINI_TRANSLATION_SOURCE.set(n,n.nodeValue);const value=miniTranslate(MINI_TRANSLATION_SOURCE.get(n));if(n.nodeValue!==value)n.nodeValue=value});root.querySelectorAll?.('input[placeholder],button[aria-label]').forEach(el=>{for(const attr of ['placeholder','aria-label'])if(el.hasAttribute(attr)){const store=el.__miniTranslationSources||(el.__miniTranslationSources={});if(!(attr in store))store[attr]=el.getAttribute(attr);const value=miniTranslate(store[attr]);if(value!==el.getAttribute(attr))el.setAttribute(attr,value)}})}window.bikaTranslateText=miniTranslate;window.bikaSetLocale=lang=>{currentLocale=String(lang||'en').toLowerCase();document.documentElement.lang=currentLocale;document.documentElement.dir=currentLocale==='ar'?'rtl':'ltr';applyStaticMiniTranslations()};
 
-  function finishSplash() {
+  const MIN_SPLASH_MS = 3000;
+  let splashMinimum;
+  async function finishSplash() {
+    await splashMinimum;
     const splash = document.getElementById('bikaSplash');
     if (!splash || splash.classList.contains('is-leaving')) return;
     document.body.classList.add('bika-app-ready');
-    setTimeout(() => {
-      splash.classList.add('is-leaving');
-      document.body.classList.remove('bika-splash-lock');
-      setTimeout(() => splash.remove(), 520);
-    }, 120);
+    splash.classList.add('is-leaving');
+    document.body.classList.remove('bika-splash-lock');
+    setTimeout(() => splash.remove(), 520);
   }
   function page() {
     let p = document.getElementById('bikaNavPage');
@@ -422,6 +423,7 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       const sdkReady = loadAds().catch(() => null);
       const status = await Promise.race([api('/api/mini/daily/status'), deadline]);
       if (status === timeout || !status.entryBlock || !canShow()) return;
+      await splashMinimum;
       const sdk = await Promise.race([sdkReady, deadline]);
       if (!sdk || sdk === timeout || !canShow() || document.hidden) return;
       controller = sdk.init({blockId: status.entryBlock});
@@ -456,12 +458,13 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
         if (!canShow()) return;
         nav.inert = true;
         try { await payEntryAd(canShow); }
-        finally { nav.inert = false; }
+        finally { await splashMinimum; nav.inert = false; }
         return;
       }
       const d=await api('/api/mini/daily/status');
       if(!d.entryBlock||!canShow())return;
       const sdk=await loadAds();
+      await splashMinimum;
       if(!canShow())return;
       await sdk.init({blockId:d.entryBlock}).show();
     }finally{if(payForm||dailyForm)for(const name of events)nav?.removeEventListener(name,onInteraction,true);}
@@ -640,6 +643,8 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     sync();
   }
   function boot() {
+    // Share one timer across startup and ad preparation, starting after Telegram is ready.
+    splashMinimum = new Promise(resolve => setTimeout(resolve, MIN_SPLASH_MS));
     const pages = {
       games,
       wallet,
