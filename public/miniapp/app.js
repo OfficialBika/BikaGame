@@ -411,6 +411,30 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
     }).catch(e=>{adSDK=null;throw e;});
     return adSDK;
   }
+  // Bound the wait for the first frame, never the duration of a playing ad.
+  async function payEntryAd(canShow) {
+    const timeout = Symbol('timeout');
+    let timer, controller, started;
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(() => resolve(timeout), 5000);
+    });
+    try {
+      const sdkReady = loadAds().catch(() => null);
+      const status = await Promise.race([api('/api/mini/daily/status'), deadline]);
+      if (status === timeout || !status.entryBlock || !canShow()) return;
+      const sdk = await Promise.race([sdkReady, deadline]);
+      if (!sdk || sdk === timeout || !canShow() || document.hidden) return;
+      controller = sdk.init({blockId: status.entryBlock});
+      const firstFrame = new Promise(resolve => { started = () => resolve(true); });
+      controller.addEventListener('onStart', started);
+      const result = await Promise.race([controller.show(), firstFrame, deadline]);
+      if (result === timeout) controller.destroy();
+    } finally {
+      clearTimeout(timer);
+      controller?.removeEventListener?.('onStart', started);
+    }
+  }
+
   async function entryAd(target='home'){
     if(entryAttempted)return;entryAttempted=true;
     const payEntry=target==='pay';
@@ -428,6 +452,13 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
         ? !!dailyForm && dailyForm.isConnected && nav?.classList.contains('open') && document.getElementById('dailyResult')===dailyForm && !interacted
         : document.body.dataset.bikaGame==='home'&&!document.getElementById('bikaNavPage')?.classList.contains('open');
     try{
+      if (payEntry) {
+        if (!canShow()) return;
+        nav.inert = true;
+        try { await payEntryAd(canShow); }
+        finally { nav.inert = false; }
+        return;
+      }
       const d=await api('/api/mini/daily/status');
       if(!d.entryBlock||!canShow())return;
       const sdk=await loadAds();
@@ -646,13 +677,16 @@ function applyStaticMiniTranslations(root=document.body){const walk=document.cre
       if (start.startsWith('pay_')) transfer(start.slice(4));
       else if (start === 'pay') transfer();
       else if (start === 'daily') daily();
+      if (start === 'pay' || start.startsWith('pay_')) {
+        entryAd('pay').catch(() => {}).finally(finishSplash);
+        return;
+      }
     }
     finishSplash();
     if (initData) {
       const start = getStartParam();
       if (!start) entryAd('home').catch(()=>{});
       else if(start==='daily') entryAd('daily').catch(()=>{});
-      else if(start==='pay'||start.startsWith('pay_')) entryAd('pay').catch(()=>{});
     }
   }
   const script = document.createElement('script');
