@@ -1039,14 +1039,13 @@ const COUNTDOWN_DIGITS = Object.freeze({
   2:['11111','00001','11111','10000','11111'],
   1:['00100','01100','00100','00100','11111']
 });
-const COUNTDOWN_COLORS = ['🟥','🟧','🟨','🟩','🟦','🟪'];
 function countdownDelay(index,step) {
   return COUNTDOWN_DELAYS[(index*3+3-step)%COUNTDOWN_DELAYS.length];
 }
 function formatCountdown(step,round,index) {
   const digit=COUNTDOWN_DIGITS[step];
   if(!digit) throw new Error('GIVEAWAY_INVALID_COUNTDOWN');
-  const art=digit.map((row,i)=>[...row].map(c=>c==='1'?COUNTDOWN_COLORS[(i+3-step)%COUNTDOWN_COLORS.length]:'⬛').join('')).join('\n');
+  const art=digit.map(row=>[...row].map(c=>c==='1'?'🟥':'⬛').join('')).join('\n');
   return ['🎁 BIKA WORD GIVEAWAY','━━━━━━━━━━━━━━━━','🧩 Round '+round+'/5 · #'+(index+1),'',art,'','⏳ Get Ready!'].join('\n');
 }
 function origin(message, channelId) {
