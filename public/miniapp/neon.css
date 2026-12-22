@@ -287,7 +287,7 @@ body[data-bika-game] .wallet-pill.home-wallet{border-color:#345270;background:#1
 #home .landing-art{position:absolute;width:56%;max-width:390px;aspect-ratio:340/290;right:-4%;top:50%;transform:translateY(-50%);pointer-events:none}
 .landing-emblem{filter:drop-shadow(0 0 15px #6592ff55)}
 .landing-copy{position:relative;z-index:1}
-.landing-kicker{text-transform:uppercase;font-size:10px;letter-spacing:.16em;color:#afdcff}
+.landing-kicker{font-size:11px;letter-spacing:.07em;color:#afdcff}
 #home .landing-copy h1{font-size:clamp(24px,7.25vw,52px);margin:7px 0 17px;letter-spacing:-.052em;line-height:1.03;width:6em}
 #home .landing-copy h1 span{display:inline;white-space:nowrap;color:#fff;text-shadow:none}
 .arena-launch,.primary-btn,.bnp-action:not(.secondary){
@@ -315,8 +315,11 @@ body[data-bika-game] .wallet-pill.home-wallet{border-color:#345270;background:#1
 .weekly-actions span{flex-grow:1;text-align:center}
 .weekly-pass p{color:#b0bed5}
 @media(max-width:360px){
+  .mobile-brand small{display:none}
+  .mobile-brand{font-size:18px;gap:5px}
+  .mobile-brand .brand-glyph{height:30px;width:30px}
   #home .neon-landing{padding:15px}
-  #home .landing-art{right:-6%}
+  #home .landing-art{right:-6%;top:46%}
   .arena-launch{padding-inline:11px;font-size:12px}
   .weekly-pass{padding:12px}
   .weekly-track{gap:3px}
