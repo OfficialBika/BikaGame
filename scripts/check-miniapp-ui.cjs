@@ -37,8 +37,8 @@ async function checkAds(browser, origin) {
     const page=await context.newPage();
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     let entries=0, rewards=0, claims=0, count=0, cooldownUntil=0, lastReward=null;
-    await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'},start_param:'pay_Bika8abcde'},ready(){},expand(){},showPopup(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
-    await page.route('https://sad.adsgram.ai/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Adsgram={init({blockId}){return {show:async()=>{await fetch('/fixture-ad?block='+blockId);}}}};"}));
+    await page.route('https://telegram.org/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Telegram={WebApp:{initData:'fixture',initDataUnsafe:{user:{id:7,first_name:'Fixture'},start_param:'pay_Bika8abcde'},ready(){window.readyAt=performance.now()},expand(){},showPopup(){},setHeaderColor(){},setBackgroundColor(){}}};"}));
+    await page.route('https://sad.adsgram.ai/**',route=>route.fulfill({contentType:'application/javascript',body:"window.Adsgram={init({blockId}){return {show:async()=>{window.adAt=performance.now();await fetch('/fixture-ad?block='+blockId);}}}};"}));
     await page.route('**/fixture-ad?*',async route=>{
       const block=new URL(route.request().url()).searchParams.get('block');
       if(block==='int-123')entries++;
@@ -58,7 +58,9 @@ async function checkAds(browser, origin) {
     await page.locator('#transferWallet').waitFor();
     assert.equal(await page.locator('#transferWallet').inputValue(),'Bika8abcde');
     await page.waitForFunction(()=>!!window.Adsgram);
-    for(let i=0;i<30&&!entries;i++)await page.waitForTimeout(100);
+    await page.waitForFunction(()=>window.adAt !== undefined, null, {timeout:6000});
+    assert.ok(await page.evaluate(()=>window.adAt-window.readyAt>=2990),'entry ad waits for the three-second splash');
+    await page.locator('#bikaSplash').waitFor({state:'hidden',timeout:3000});
     assert.equal(entries,1,'pay launch shows one entry ad');
     await page.locator('#bnpBack').click();
     await page.locator('.home-daily').click();
