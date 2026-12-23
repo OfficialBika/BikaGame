@@ -9,6 +9,25 @@ const isAdmin = member => ['administrator', 'creator'].includes(member?.status);
 const present = member => member?.status === 'restricted'
   ? !!member.is_member : ['member', 'administrator', 'creator'].includes(member?.status);
 
+async function memberCount(telegram, group) {
+  try {
+    const count = await telegram.callApi('getChatMemberCount', { chat_id: group.groupId });
+    if (Number.isSafeInteger(count) && count >= 0) return count;
+  } catch {
+    // A missing count must never prevent delivery of the approval request.
+  }
+  return group.memberCount ?? null;
+}
+
+async function reviewCard(ctx, group, page) {
+  const [count, admin] = await Promise.all([
+    memberCount(ctx.telegram, group),
+    ctx.telegram.getChatMember(group.groupId, ctx.botInfo.id)
+      .then(isAdmin).catch(() => group.botIsAdmin),
+  ]);
+  return card({ ...group, memberCount: count, botIsAdmin: admin }, page);
+}
+
 function details(group) {
   const adder = group.requestAdder;
   const title = escHtml(group.title || 'Untitled Group');
@@ -19,7 +38,8 @@ function details(group) {
     `ID • <code>${group.groupId}</code>`,
     `Username • ${group.username ? '@' + escHtml(group.username) : 'Private'}`,
     `Type • ${escHtml(group.type || 'group')}`,
-    `Bot Admin • ${group.botIsAdmin ? 'Yes' : 'No'}`,
+    `Members • <b>${group.memberCount?.toLocaleString('en-US') ?? 'Unknown'}</b>`,
+    `Bot Status • <b>${group.botIsAdmin ? 'Admin' : 'Non Admin'}</b>`,
     '',
     '👤 <b>Adder Details</b>',
     `Name • ${name}`,
@@ -44,11 +64,29 @@ function card(group, source = 'dm') {
 async function finish(telegram, group) {
   const dm = group?.requestDm;
   if (!dm) return;
+  if (group.botPresent !== false) {
+    group = { ...group, memberCount: await memberCount(telegram, group) };
+  }
   const label = group.botPresent === false ? 'Expired'
     : group.approvalStatus === 'approved' ? '✅ Approved' : '❌ Cancelled';
   await telegram.editMessageText(dm.chat, dm.id, undefined, `<b>${label}</b>\n\n${details(group)}`, {
     parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: [] },
   }).catch(() => {});
+}
+
+async function refreshDm(telegram, group) {
+  const dm = group.requestDm;
+  if (!dm || group.approvalStatus !== 'pending') return;
+  const count = await memberCount(telegram, group);
+  const { text, options } = card({ ...group, memberCount: count });
+  await telegram.editMessageText(dm.chat, dm.id, undefined, text, options).catch(() => {});
+  // A decision or departure may have completed while Telegram processed the edit.
+  const current = await groupModel.collection().findOne({ groupId: group.groupId });
+  if (current?.requestKey !== group.requestKey || !current?.botPresent) {
+    await finish(telegram, { ...group, botPresent: false });
+  } else if (current.approvalStatus !== 'pending') {
+    await finish(telegram, current);
+  }
 }
 
 async function membership(ctx) {
@@ -78,15 +116,27 @@ async function membership(ctx) {
   if (!botPresent || joined) {
     if (previous.approvalStatus === 'pending') await finish(ctx.telegram, { ...previous, botPresent: false });
   }
-  if (!joined) return;
+  if (!joined) {
+    if (botPresent && previous.botIsAdmin !== change.botIsAdmin) {
+      await refreshDm(ctx.telegram, { ...previous, ...change });
+    }
+    return;
+  }
   const owner = (await ensureTreasury()).ownerUserId;
   if (!owner) return;
   const group = { ...previous, ...change };
+  group.memberCount = await memberCount(ctx.telegram, { groupId });
   const { text, options } = card(group);
   const message = await ctx.telegram.sendMessage(owner, text, options);
   const requestDm = { chat: owner, id: message.message_id };
-  const saved = await groups.updateOne({ groupId, requestKey: change.requestKey, ...pending }, { $set: { requestDm } });
-  if (!saved.matchedCount) {
+  const saved = await groups.findOneAndUpdate(
+    { groupId, requestKey: change.requestKey, ...pending },
+    { $set: { requestDm, memberCount: group.memberCount } },
+    { returnDocument: 'after' }
+  );
+  if (saved && saved.botIsAdmin !== group.botIsAdmin) {
+    await refreshDm(ctx.telegram, saved);
+  } else if (!saved) {
     const latest = await groups.findOne({ groupId, requestKey: change.requestKey });
     await finish(ctx.telegram, { ...(latest || { ...group, botPresent: false }), requestDm });
   }
@@ -115,4 +165,4 @@ async function decide(ctx, groupId, key, confirm) {
   return null;
 }
 
-module.exports = { membership, pending, card, decide, finish };
+module.exports = { membership, pending, card, reviewCard, decide, finish };
