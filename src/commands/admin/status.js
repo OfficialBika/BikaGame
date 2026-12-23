@@ -327,7 +327,7 @@ module.exports = (bot) => {
         });
         if (group) {
           await ctx.answerCbQuery().catch(() => {});
-          const { text, options } = requests.card(group, page);
+          const { text, options } = await requests.reviewCard(ctx, group, page);
           return ctx.editMessageText(text, options);
         }
         await alert('Request already handled or expired.');
