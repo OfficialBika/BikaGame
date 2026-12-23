@@ -12,6 +12,8 @@ const { replyHTML } = require('../../utils/telegram');
 const { isGroupChat } = require('../../utils/helpers');
 const { escHtml } = require('../../utils/format');
 
+const { finish } = require('../../services/groupRequests');
+
 function replyOptions(ctx) {
   const messageId = ctx.message?.message_id;
   return messageId ? { reply_to_message_id: messageId } : {};
@@ -116,6 +118,7 @@ module.exports = (bot) => {
 
     await approve(ctx.chat.id, ctx.from.id);
     const group = await getGroup(ctx.chat.id);
+    await finish(ctx.telegram, group);
 
     return replyHTML(
       ctx,
@@ -135,6 +138,7 @@ module.exports = (bot) => {
 
     await ensureGroup(ctx.chat);
     await reject(ctx.chat.id, ctx.from.id);
+    await finish(ctx.telegram, await getGroup(ctx.chat.id));
 
     return replyHTML(
       ctx,

@@ -1,14 +1,12 @@
 'use strict';
 
-const { setBotAdmin, ensureGroup } = require('../services/groupService');
+const { ensureGroup } = require('../services/groupService');
 
 function isGroupChat(chat) {
   return chat?.type === 'group' || chat?.type === 'supergroup';
 }
 
-function isAdminStatus(status) {
-  return status === 'administrator' || status === 'creator';
-}
+const { membership } = require('../services/groupRequests');
 
 module.exports = (bot) => {
   bot.on('my_chat_member', async (ctx, next) => {
@@ -22,10 +20,7 @@ module.exports = (bot) => {
     try {
       await ensureGroup(chat);
 
-      const status = update?.new_chat_member?.status;
-      const botIsAdmin = isAdminStatus(status);
-
-      await setBotAdmin(chat.id, botIsAdmin);
+      await membership(ctx);
     } catch (err) {
       console.error('memberHandler my_chat_member', err?.message || err);
     }
