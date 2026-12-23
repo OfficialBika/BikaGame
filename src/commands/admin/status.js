@@ -8,6 +8,7 @@ const { activeDice, activeShan } = require('../../services/gameService');
 const { replyHTML, editHTML } = require('../../utils/telegram');
 const { fmt, uptime, formatYangon, escHtml } = require('../../utils/format');
 
+const requests = require('../../services/groupRequests');
 const PAGE_SIZE = 8;
 
 function replyOptions(ctx) {
@@ -147,7 +148,7 @@ async function adminText() {
   const [userCount, groupCount, pendingCount, approvedCount, rejectedCount] = await Promise.all([
     userModel.collection().countDocuments(),
     groupModel.collection().countDocuments(),
-    groupModel.collection().countDocuments({ approvalStatus: 'pending' }),
+    groupModel.collection().countDocuments(requests.pending),
     groupModel.collection().countDocuments({ approvalStatus: 'approved' }),
     groupModel.collection().countDocuments({ approvalStatus: 'rejected' }),
   ]);
@@ -220,43 +221,18 @@ async function groupsText(page, filter = {}) {
 }
 
 async function requestsText(page) {
-  const filter = { approvalStatus: 'pending' };
-  const total = await groupModel.collection().countDocuments(filter);
-  const groups = await groupModel.collection()
-    .find(filter)
-    .sort({ updatedAt: -1, createdAt: -1, _id: -1 })
-    .skip(page * PAGE_SIZE)
-    .limit(PAGE_SIZE)
-    .toArray();
-
-  const lines = groups.map((group, index) => {
-    const n = page * PAGE_SIZE + index + 1;
-    const admin = group?.botIsAdmin ? 'YES' : 'NO';
-
-    return (
-      `${n}. ${groupLink(group)}\n` +
-      `   ID: <code>${group?.groupId || 'unknown'}</code>\n` +
-      `   Bot Admin: <b>${admin}</b>`
-    );
-  });
-
-  const actionRows = groups.slice(0, 5).map((group, index) => {
-    const title = String(group?.title || group?.groupId || 'Group').slice(0, 18);
-    return [
-      cbButton(`✅ ${index + 1}`, `ADMIN:APPROVE:${group.groupId}:${page}`, 'success'),
-      cbButton(`❌ ${index + 1}`, `ADMIN:REJECT:${group.groupId}:${page}`, 'danger'),
-      cbButton(title, `ADMIN:REQUESTS:${page}`, 'primary'),
-    ];
-  });
-
+  const total = await groupModel.collection().countDocuments(requests.pending);
+  page = Math.min(page, Math.max(0, Math.ceil(total / PAGE_SIZE) - 1));
+  const groups = await groupModel.collection().find(requests.pending)
+    .sort({ requestedAt: -1, createdAt: -1, _id: -1 })
+    .skip(page * PAGE_SIZE).limit(PAGE_SIZE).toArray();
+  const rows = groups.map(group => [
+    cbButton(`👥 ${group.title || group.groupId}`, `ADMIN:VIEW:${group.groupId}:${group.requestKey || 'old'}:${page}`, 'primary'),
+  ]);
   return {
-    text:
-      `📝 <b>Group Approval Requests</b>\n` +
-      `━━━━━━━━━━━━\n` +
-      `Pending: <b>${fmt(total)}</b>\n\n` +
-      `${lines.length ? lines.join('\n') : 'No pending requests.'}`,
-    rows: actionRows,
-    total,
+    page, total, rows,
+    text: `📝 <b>Group Approval Requests (${total})</b>\n\n` +
+      (total ? 'Select a group to review its details and who added the bot.' : 'No pending requests.'),
   };
 }
 
@@ -300,7 +276,7 @@ async function renderGroups(ctx, page) {
 async function renderRequests(ctx, page) {
   const data = await requestsText(page);
   return editHTML(ctx, data.text, {
-    reply_markup: listNavKeyboard('REQUESTS', page, data.total, data.rows),
+    reply_markup: listNavKeyboard('REQUESTS', data.page, data.total, data.rows),
   });
 }
 
@@ -328,8 +304,8 @@ module.exports = (bot) => {
 
     if (!data.startsWith('ADMIN:')) return next();
 
-    const treasury = await ownerOrReply(ctx, null, true);
-    if (!treasury) {
+    const treasury = await ensureTreasury();
+    if (!isOwner(ctx, treasury)) {
       try {
         await ctx.answerCbQuery('Owner only.', { show_alert: true });
       } catch (_) {}
@@ -338,6 +314,40 @@ module.exports = (bot) => {
 
     const parts = data.split(':');
     const action = parts[1];
+
+    if (['REQUESTS', 'VIEW', 'YES', 'NO', 'APPROVE', 'REJECT'].includes(action)) {
+      const alert = message => ctx.answerCbQuery(message, { show_alert: true }).catch(() => {});
+      if (ctx.chat?.type !== 'private') return alert('Open /admin in the bot DM to review requests.');
+      const [, , rawId, key, source] = parts;
+      const groupId = Number(rawId);
+      const page = Math.max(0, parseInt(action === 'REQUESTS' ? rawId : source, 10) || 0);
+      if (action === 'VIEW') {
+        const group = await groupModel.collection().findOne({
+          ...requests.pending, groupId, requestKey: key === 'old' ? null : key,
+        });
+        if (group) {
+          await ctx.answerCbQuery().catch(() => {});
+          const { text, options } = requests.card(group, page);
+          return ctx.editMessageText(text, options);
+        }
+        await alert('Request already handled or expired.');
+      } else if (action === 'YES' || action === 'NO') {
+        if (!Number.isSafeInteger(groupId) || !key) return alert('Invalid request.');
+        const error = await requests.decide(ctx, groupId, key, action === 'YES');
+        if (error) {
+          await alert(error);
+          if (source === 'dm' || !error.includes('expired')) return;
+        } else {
+          await ctx.answerCbQuery(action === 'YES' ? 'Group approved.' : 'Request cancelled.').catch(() => {});
+          if (source === 'dm') return;
+        }
+      } else {
+        // Legacy buttons lack a request key. Refresh instead of acting on a newer join.
+        await ctx.answerCbQuery().catch(() => {});
+      }
+      return renderRequests(ctx, page);
+    }
+
 
     try {
       await ctx.answerCbQuery();
@@ -365,45 +375,6 @@ module.exports = (bot) => {
     if (action === 'GROUPS') {
       const page = Math.max(0, Number(parts[2]) || 0);
       return renderGroups(ctx, page);
-    }
-
-    if (action === 'REQUESTS') {
-      const page = Math.max(0, Number(parts[2]) || 0);
-      return renderRequests(ctx, page);
-    }
-
-    if (action === 'APPROVE' || action === 'REJECT') {
-      const groupId = Number(parts[2]);
-      const page = Math.max(0, Number(parts[3]) || 0);
-
-      if (!Number.isFinite(groupId)) {
-        return editHTML(ctx, '⚠️ Invalid group id.', { reply_markup: backKeyboard() });
-      }
-
-      const status = action === 'APPROVE' ? 'approved' : 'rejected';
-      const set = {
-        approvalStatus: status,
-        updatedAt: new Date(),
-      };
-
-      if (action === 'APPROVE') {
-        set.approvedAt = new Date();
-        set.approvedBy = ctx.from.id;
-      } else {
-        set.rejectedAt = new Date();
-        set.rejectedBy = ctx.from.id;
-      }
-
-      await groupModel.collection().updateOne({ groupId }, { $set: set });
-
-      try {
-        await ctx.answerCbQuery(
-          action === 'APPROVE' ? 'Group approved.' : 'Group rejected.',
-          { show_alert: false }
-        );
-      } catch (_) {}
-
-      return renderRequests(ctx, page);
     }
 
     return next();

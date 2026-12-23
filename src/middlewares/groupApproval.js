@@ -56,7 +56,7 @@ module.exports = async (ctx, next) => {
 
   const group = await getGroup(ctx.chat.id);
 
-  if (!group || group.approvalStatus === 'approved') {
+  if (group?.approvalStatus === 'approved') {
     return next();
   }
 
@@ -72,12 +72,12 @@ module.exports = async (ctx, next) => {
 
   const options = replyOptions(ctx);
 
-  if (group.botIsAdmin) {
+  if (group?.botIsAdmin) {
     return replyHTML(
       ctx,
       `⛔ <b>Owner approval မရသေးပါ</b>\n` +
         `━━━━━━━━━━━━\n` +
-        `Owner က ဒီ group ထဲဝင်ပြီး <code>/approve</code> ပေးမှ အသုံးပြုနိုင်ပါမယ်။`,
+        `Owner က request ကို အတည်ပြုပေးမှ အသုံးပြုနိုင်ပါမယ်။`,
       options
     );
   }
@@ -86,7 +86,7 @@ module.exports = async (ctx, next) => {
     ctx,
     `⚠️ <b>Bot ကို Admin ပေးပါ</b>\n` +
       `━━━━━━━━━━━━\n` +
-      `Admin ပေးပြီး Owner က <code>/approve</code> ပေးမှ အသုံးပြုနိုင်ပါမယ်။\n` +
+      `Admin ပေးပြီး Owner က request ကို အတည်ပြုပေးမှ အသုံးပြုနိုင်ပါမယ်။\n` +
       `Status စစ်ရန်: <code>/groupstatus</code>`,
     options
   );
